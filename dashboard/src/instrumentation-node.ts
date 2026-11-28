@@ -108,6 +108,7 @@ function startQuotaAlertScheduler() {
       const internalBaseUrl = `http://127.0.0.1:${port}`;
       const publicDashboardUrl = process.env.NEXTAUTH_URL ?? process.env.DASHBOARD_URL ?? internalBaseUrl;
 
+      const quotaObservedAfter = Date.now();
       let quotaData: QuotaResponse | null = null;
       try {
         const res = await fetch(`${internalBaseUrl}/api/quota`, {
@@ -136,7 +137,7 @@ function startQuotaAlertScheduler() {
           logger.error({ err }, "Quota scheduler: failed to evaluate auto-resets");
         }
         try {
-          await primeIdleWindows(quotaData.accounts, previous);
+          await primeIdleWindows(quotaData.accounts, previous, quotaObservedAfter);
         } catch (err) {
           logger.error({ err }, "Quota scheduler: failed to prime idle windows");
         }

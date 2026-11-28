@@ -11,13 +11,13 @@
 - Use inclusive usage date ranges and flag truncated results before totals and charts.
 - Notify the configured quota alert channel when an automatic reset succeeds, including the remaining reset credits and next expiry.
 - Mark credit resets and window starts on each account's quota history chart.
-- Optionally start an idle quota window as soon as it resets, with one minimal request per account.
+- Optionally start idle quota windows with known lengths. Auto-prime waits for quota or reset evidence before trying the same idle window again.
 
 ### Fixes
 
 - Limit quota reset management to administrators and reserve the account cooldown before contacting a provider.
 - Remove the discontinued Antigravity Gemini Argon quota bucket, including historical quota displays.
-- Limit dollar quota estimates to the five most recent completed windows plus the active one, regardless of provider or window length. Retain enough snapshots to cover monthly windows.
+- Show the latest qualifying quota window and its model cost mix across retained history, even after several windows without qualifying usage.
 - Prevent unavailable quota accounts from opening empty details.
 - Filter non-admin usage history by API-key ownership rather than request source labels.
 - Let users recheck reset credits without reloading; distinguish an unknown balance from zero.

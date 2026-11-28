@@ -1,4 +1,4 @@
-import { normalizeFraction, type QuotaAccount } from "@/lib/model-first-monitoring";
+import { normalizeFraction, type QuotaAccount, type QuotaGroup } from "@/lib/model-first-monitoring";
 import { isShortTermQuotaWindow } from "@/lib/quota-window-classification";
 import { headlineQuotaWindows } from "@/lib/quota/headline";
 
@@ -133,4 +133,11 @@ export function shouldTriggerAutoReset(
     }
   }
   return true;
+}
+
+export function primeableWindows(account: QuotaAccount): QuotaGroup[] {
+  if (!account.supported || account.error) return [];
+  return headlineQuotaWindows(account.groups ?? []).filter(({ windowSeconds }) =>
+    windowSeconds !== undefined && Number.isFinite(windowSeconds) && windowSeconds > 0
+  );
 }

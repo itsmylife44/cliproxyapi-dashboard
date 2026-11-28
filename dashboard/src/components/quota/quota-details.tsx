@@ -14,7 +14,7 @@ import { isShortTermQuotaWindow } from "@/lib/quota-window-classification";
 import { headlineQuotaWindows } from "@/lib/quota/headline";
 import { canonicalizeQuotaProvider } from "@/lib/quota/query-state";
 import { maskEmail } from "@/lib/mask-email";
-import { isAutoResetSupportedProvider, normalizeAutoResetRule, type AutoResetCreditSummary, type AutoResetRule } from "@/lib/quota/auto-reset-rules";
+import { isAutoResetSupportedProvider, normalizeAutoResetRule, primeableWindows, type AutoResetCreditSummary, type AutoResetRule } from "@/lib/quota/auto-reset-rules";
 import {
   enrichModelFirstGroup,
   isModelFirstAccount,
@@ -368,7 +368,7 @@ export function QuotaDetails({
 
                       {isRowExpanded && (
                         <div className="space-y-3 border-t border-[var(--surface-border)] bg-[var(--surface-base)] px-4 py-3">
-                          {!section.modelFirstView && onUpdateAutoReset && (
+                          {!section.modelFirstView && onUpdateAutoReset && primeableWindows(account).length > 0 && (
                             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-md border border-[var(--surface-border)] bg-[var(--surface-muted)]/35 px-3 py-2 text-xs">
                               <span className="inline-flex items-center">
                                 <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--text-primary)]">

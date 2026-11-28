@@ -8,7 +8,7 @@ import {
 import { getLiveModelPricing } from "@/lib/model-pricing-catalog";
 import { canonicalizeOAuthProvider } from "@/lib/providers/constants";
 import { slugifyLabel } from "@/lib/quota/labels";
-import { COMPLETED_QUOTA_WINDOWS_FOR_ESTIMATES, HISTORY_WINDOW_DAYS, RESET_TIME_TOLERANCE_MS } from "@/lib/quota/quota-snapshots";
+import { HISTORY_WINDOW_DAYS, RESET_TIME_TOLERANCE_MS } from "@/lib/quota/quota-snapshots";
 
 const MIN_OBSERVED_DELTA = 0.02;
 const DELTA_EPSILON = 1e-9;
@@ -149,17 +149,6 @@ function isWindowReset(previous: SnapshotRow, current: SnapshotRow): boolean {
   return current.remaining - previous.remaining > 0.02;
 }
 
-function estimateWindowStart(series: readonly SnapshotRow[]): number {
-  // Walking back across the active window and five completed ones lands at the oldest retained start.
-  let completed = 0;
-  for (let i = series.length - 1; i > 0; i--) {
-    if (isWindowReset(series[i - 1]!, series[i]!) && completed++ === COMPLETED_QUOTA_WINDOWS_FOR_ESTIMATES) {
-      return i;
-    }
-  }
-  return 0;
-}
-
 function isQualifyingDepletion(delta: number, usageUsd: number): boolean {
   return delta + DELTA_EPSILON >= MIN_OBSERVED_DELTA && usageUsd > 0;
 }
@@ -240,14 +229,13 @@ function calibrateSeries(
   windowAcc: CalibrationAccumulator;
   windowTimeline: EstimateTimeline;
 } {
-  const start = estimateWindowStart(series);
   const windowAcc = createAccumulator(includeModelCosts);
   const windowTimeline: EstimateTimeline = new Array(series.length).fill(null);
   let pendingUsd = 0;
   const pendingModelUsd = includeModelCosts ? new Map<string, number>() : null;
   let pendingHasUnpriced = false;
   let usageIndex = 0;
-  let lowestRemaining = series[start]!.remaining;
+  let lowestRemaining = series[0]!.remaining;
 
   const resetPending = () => {
     pendingUsd = 0;
@@ -255,7 +243,7 @@ function calibrateSeries(
     pendingModelUsd?.clear();
   };
 
-  for (let i = start + 1; i < series.length; i++) {
+  for (let i = 1; i < series.length; i++) {
     const previous = series[i - 1]!;
     const current = series[i]!;
     const prevMs = previous.capturedAt.getTime();

@@ -3,6 +3,7 @@ import { gzipSync } from "zlib";
 
 // Mock server-only before importing modules
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/api-keys/sync", () => ({ invalidateApiKeyUsageCache: vi.fn() }));
 
 // Mock Prisma
 vi.mock("@/lib/db", () => ({

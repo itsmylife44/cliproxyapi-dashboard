@@ -5,7 +5,7 @@ import { normalizeFraction, type QuotaAccount } from "@/lib/model-first-monitori
 export const SNAPSHOT_HEARTBEAT_MS = 15 * 60 * 1000;
 export const SNAPSHOT_DELTA_THRESHOLD = 0.005;
 export const RESET_TIME_TOLERANCE_MS = 60_000;
-export const COMPLETED_QUOTA_WINDOWS_FOR_ESTIMATES = 5;
+const SNAPSHOT_RETENTION_WINDOWS = 6;
 /** Longest range the quota history chart can show. */
 export const HISTORY_WINDOW_DAYS = 14;
 export const PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -125,22 +125,25 @@ export async function recordQuotaSnapshots(
 }
 
 /**
- * Each snapshot is kept for the chart range or for the active window plus the
- * completed windows the estimate samples, whichever is longer. Reset/prime pins
- * older than an account's oldest snapshot have nothing left to sit on.
+ * Keep the chart range and at least six lengths of longer quota windows.
+ * Older pins expire with their history; the last prime per account still gates re-priming.
  */
 export async function pruneOldQuotaSnapshots(now: Date = new Date()): Promise<number> {
   const deleted = await prisma.$executeRaw`
     DELETE FROM "quota_snapshots"
     WHERE "capturedAt" < ${now}::timestamp - make_interval(secs => GREATEST(
       ${HISTORY_WINDOW_DAYS * DAY_MS / 1000}::double precision,
-      ${COMPLETED_QUOTA_WINDOWS_FOR_ESTIMATES + 1} * COALESCE("windowSeconds", 0)
+      ${SNAPSHOT_RETENTION_WINDOWS} * COALESCE("windowSeconds", 0)
     ))`;
   await prisma.$executeRaw`
     DELETE FROM "quota_reset_events" e
     WHERE NOT EXISTS (
       SELECT 1 FROM "quota_snapshots" s WHERE s."authIndex" = e."authIndex" AND s."capturedAt" <= e."at"
-    )`;
+    ) AND (e.kind <> 'prime' OR EXISTS (
+      SELECT 1 FROM "quota_reset_events" newer
+      WHERE newer."authIndex" = e."authIndex" AND newer.kind = 'prime'
+        AND (newer."at", newer.id) > (e."at", e.id)
+    ))`;
   return deleted;
 }
 

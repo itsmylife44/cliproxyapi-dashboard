@@ -273,7 +273,7 @@ describe("quota history multi-account batching and valuation", () => {
     { provider: "codex", groupId: "primary-window", hours: 5 },
     { provider: "codex", groupId: "secondary-window", hours: 168 },
     { provider: "codex", groupId: "primary-window", hours: 720 },
-  ])("drops stale estimates for $provider $groupId ($hours hours)", async ({ provider, groupId, hours }) => {
+  ])("keeps the latest qualifying mix through empty $provider $groupId windows ($hours hours)", async ({ provider, groupId, hours }) => {
     const start = Date.parse("2026-11-10T00:00:00Z");
     const hour = 60 * 60 * 1000;
     const snapshots = Array.from({ length: 7 }, (_, index) => ({
@@ -284,21 +284,13 @@ describe("quota history multi-account batching and valuation", () => {
     }));
     snapshots.splice(1, 0, { ...snapshots[0]!, remaining: 0.8, capturedAt: new Date(start + hour) });
     const usage = [{ authIndex: "rolling", model: "gpt-6.1-sol", inputTokens: 1_000, outputTokens: 0, cachedTokens: 0, timestamp: new Date(start + hour / 2) }];
-    snapshotFindMany.mockResolvedValueOnce(snapshots.slice(0, -1));
-    usageFindMany.mockResolvedValueOnce(usage);
-    const retained = await getAccountQuotaHistory("rolling", TEST_PRICING);
-    expect(retained.models.find((model) => model.groupId === groupId)?.estimatedFullWindowUsd).not.toBeNull();
-    expect(retained.windows[groupId]?.estimatedFullWindowUsd).not.toBeNull();
-    expect(retained.windows[groupId]?.modelCostContributions).toEqual([
-      { modelId: "gpt-6.1-sol", projectedUsd: expect.closeTo(10) },
-    ]);
-    quotaHistoryCache.invalidateAll();
     snapshotFindMany.mockResolvedValueOnce(snapshots);
     usageFindMany.mockResolvedValueOnce(usage);
     const history = await getAccountQuotaHistory("rolling", TEST_PRICING);
-    expect(history.models.find((model) => model.groupId === groupId)?.estimatedFullWindowUsd).toBeNull();
-    expect(history.windows[groupId]?.estimatedFullWindowUsd).toBeNull();
-    expect(history.windows[groupId]?.modelCostContributions).toEqual([]);
+    expect(history.windows[groupId]?.estimatedFullWindowUsd).toBeCloseTo(10);
+    expect(history.windows[groupId]?.modelCostContributions).toEqual([
+      { modelId: "gpt-6.1-sol", projectedUsd: expect.closeTo(10) },
+    ]);
   });
 
   it("ignores external quota drops that have no logged CLIProxyAPI usage", async () => {

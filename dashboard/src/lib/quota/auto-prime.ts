@@ -1,26 +1,55 @@
+import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getManagementUrl, getProxyBaseUrl } from "@/lib/management-url";
-import { normalizeFraction, type QuotaAccount, type QuotaGroup } from "@/lib/model-first-monitoring";
+import { normalizeFraction, type QuotaAccount } from "@/lib/model-first-monitoring";
 import { resolveModelPrice } from "@/lib/model-pricing";
 import { getLiveModelPricing } from "@/lib/model-pricing-catalog";
 import { bustQuotaCaches, fetchAuthFilesMeta, loadAutoResetRules, recordQuotaResetEvent } from "@/lib/quota/auto-reset";
-import { headlineQuotaWindows } from "@/lib/quota/headline";
+import { primeableWindows } from "@/lib/quota/auto-reset-rules";
 import { snapshotKey, type PreviousSnapshots } from "@/lib/quota/quota-snapshots";
 
 const FULL_EPSILON = 1e-9;
 
-/**
- * A window needs priming when it is still full and has not started: either it reports
- * no reset time, or the reset time stored before this pass has already passed. A window
- * below 100% has been used, so it is already running; after a prime the stored reset time
- * lies in the future, so the same window is not primed twice.
- */
-function needsPrime(authIndex: string, group: QuotaGroup, previous: PreviousSnapshots, nowMs: number): boolean {
-  const remaining = normalizeFraction(group.remainingFraction);
-  if (remaining === null || remaining < 1 - FULL_EPSILON) return false;
-  if (!group.resetTime) return true;
-  const stored = previous.get(snapshotKey(authIndex, group.id, group.models[0]?.id ?? ""));
-  return Boolean(stored?.resetTime && stored.resetTime.getTime() <= nowMs);
+async function hasWindowToPrime(account: QuotaAccount, previous: PreviousSnapshots, nowMs: number): Promise<boolean> {
+  const full = primeableWindows(account).filter((group) => {
+    const remaining = normalizeFraction(group.remainingFraction);
+    return remaining !== null && remaining >= 1 - FULL_EPSILON;
+  });
+  if (full.length === 0) return false;
+
+  const authIndex = account.auth_index;
+  const lastEvent = await prisma.quotaResetEvent.findFirst({
+    where: { authIndex, kind: { in: ["prime", "reset"] } },
+    orderBy: [{ at: "desc" }, { kind: "asc" }],
+    select: { kind: true, at: true },
+  });
+  if (lastEvent && lastEvent.at.getTime() >= nowMs) return false;
+  if (lastEvent?.kind === "reset") return true;
+  const resetless = [];
+  for (const group of full) {
+    const modelId = group.models[0]?.id ?? "";
+    const stored = previous.get(snapshotKey(authIndex, group.id, modelId));
+    if (stored && (!lastEvent || stored.capturedAt > lastEvent.at) && stored.remaining < 1 - FULL_EPSILON) return true;
+    const expiry = stored?.resetTime?.getTime();
+    if (stored && expiry !== undefined && expiry <= nowMs && (!lastEvent || stored.capturedAt > lastEvent.at)) return true;
+    if (!group.resetTime) resetless.push({ groupId: group.id, modelId });
+  }
+  if (resetless.length === 0) return false;
+  if (!lastEvent) return true;
+
+  // An unchanged full, resetless reading cannot distinguish idle from unobservable.
+  // Rearm only after observing that this meter started since the last successful prime.
+  return Boolean(await prisma.quotaSnapshot.findFirst({
+    where: {
+      authIndex,
+      capturedAt: { gt: lastEvent.at },
+      AND: [
+        { OR: resetless },
+        { OR: [{ remaining: { lt: 1 - FULL_EPSILON } }, { resetTime: { not: null } }] },
+      ],
+    },
+    select: { id: true },
+  }));
 }
 
 async function cheapestModel(authFileName: string): Promise<string | undefined> {
@@ -40,7 +69,7 @@ async function cheapestModel(authFileName: string): Promise<string | undefined> 
   return best?.id;
 }
 
-/** Sends the smallest account-pinned request the proxy supports, which starts every idle window. */
+/** Sends the smallest account-pinned request the proxy supports. */
 async function primeAccount(authIndex: string, model: string | undefined): Promise<boolean> {
   const res = await fetch(`${getProxyBaseUrl()}/v8/management/credentials/verify`, {
     method: "POST",
@@ -62,20 +91,17 @@ export async function primeIdleWindows(
   nowMs = Date.now()
 ): Promise<number> {
   const rules = await loadAutoResetRules();
-  const due = accounts.filter((account) =>
-    rules[account.auth_index]?.prime &&
-    account.supported &&
-    !account.error &&
-    headlineQuotaWindows(account.groups ?? []).some((group) => needsPrime(account.auth_index, group, previous, nowMs))
-  );
-  if (due.length === 0) return 0;
+  const optedIn = accounts.filter((account) => rules[account.auth_index]?.prime);
+  if (optedIn.length === 0) return 0;
 
-  const files = new Map((await fetchAuthFilesMeta()).map((file) => [String(file.auth_index), file]));
+  let files: Map<string, { name?: string; disabled?: boolean }> | undefined;
   let primed = 0;
-  for (const account of due) {
-    const file = files.get(account.auth_index);
-    if (!file?.name || file.disabled) continue;
+  for (const account of optedIn) {
     try {
+      if (!(await hasWindowToPrime(account, previous, nowMs))) continue;
+      files ??= new Map((await fetchAuthFilesMeta()).map((file) => [String(file.auth_index), file]));
+      const file = files.get(account.auth_index);
+      if (!file?.name || file.disabled) continue;
       if (!(await primeAccount(account.auth_index, await cheapestModel(file.name)))) continue;
       bustQuotaCaches(account.auth_index);
       await recordQuotaResetEvent(account.auth_index, "prime");

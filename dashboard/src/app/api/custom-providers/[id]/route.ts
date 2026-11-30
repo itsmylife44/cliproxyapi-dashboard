@@ -13,6 +13,8 @@ import { logger } from "@/lib/logger";
 import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
 import { Errors, apiSuccess } from "@/lib/errors";
 import { isUserAdmin } from "@/lib/auth/admin";
+import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
+import { HttpUrlSchema } from "@/lib/validation/schemas";
 
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -28,7 +30,7 @@ async function fetchWithTimeout(url: string, options: RequestInit): Promise<Resp
 
 const UpdateCustomProviderSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  baseUrl: z.string().url("Base URL must be a valid URL (http:// or https://)").optional(),
+  baseUrl: HttpUrlSchema.optional(),
   apiKey: z.string().min(1).optional(),
   prefix: z.string().optional(),
   proxyUrl: z.string().optional(),
@@ -72,6 +74,15 @@ export async function PATCH(
   try {
     const body = await request.json();
     const validated = UpdateCustomProviderSchema.parse(body);
+
+    const urlError = await validateProviderEndpointUrls(
+      { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
+      env.ALLOW_LOCAL_PROVIDER_URLS
+    );
+    if (urlError) {
+      logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");
+      return Errors.validation(urlError);
+    }
 
     const existingProvider = await prisma.customProvider.findUnique({
       where: { id },

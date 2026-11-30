@@ -64,7 +64,7 @@ services:
     container_name: cliproxyapi-docker-proxy
     restart: unless-stopped
     networks:
-      - backend
+      - docker_api  # isolated: only the dashboard may reach the Docker API
     environment:
       CONTAINERS: 1
       IMAGES: 1
@@ -123,6 +123,7 @@ services:
     networks:
       - frontend
       - backend
+      - docker_api
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -168,3 +169,13 @@ networks:
     driver: bridge
     name: cliproxyapi_backend
     internal: true  # Match production — no external internet access
+
+  # Docker API network (dashboard <-> docker-proxy ONLY).
+  # docker-proxy can create/start containers, which is root-equivalent on the
+  # host. It must never share a network with services that make outbound
+  # requests to user-supplied URLs (cliproxyapi, sidecars, collectors), or an
+  # SSRF through a custom provider base URL becomes host RCE.
+  docker_api:
+    driver: bridge
+    name: cliproxyapi_docker_api
+    internal: true

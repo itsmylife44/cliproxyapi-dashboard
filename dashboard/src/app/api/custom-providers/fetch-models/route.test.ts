@@ -16,9 +16,15 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
-const envMock: { ALLOW_LOCAL_PROVIDER_URLS: boolean } = {
+const envMock: { ALLOW_LOCAL_PROVIDER_URLS: boolean; ALLOWED_LOCAL_PROVIDER_HOSTS: string[] } = {
   ALLOW_LOCAL_PROVIDER_URLS: false,
+  ALLOWED_LOCAL_PROVIDER_HOSTS: [],
 };
+
+const isUserAdminMock = vi.fn(async () => true);
+vi.mock("@/lib/auth/admin", () => ({
+  isUserAdmin: (...args: unknown[]) => isUserAdminMock(...(args as [])),
+}));
 vi.mock("@/lib/env", () => ({
   get env() {
     return envMock;
@@ -40,6 +46,24 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     envMock.ALLOW_LOCAL_PROVIDER_URLS = false;
+    envMock.ALLOWED_LOCAL_PROVIDER_HOSTS = [];
+    isUserAdminMock.mockResolvedValue(true);
+  });
+
+  it("rejects localhost for non-admins even when flag is on", async () => {
+    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+    isUserAdminMock.mockResolvedValue(false);
+    const { POST } = await import("./route");
+    const res = await POST(buildRequest({ baseUrl: "http://localhost:11434/v1" }));
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects base URLs carrying a query string", async () => {
+    const { POST } = await import("./route");
+    const res = await POST(buildRequest({ baseUrl: "https://api.example.com/containers/create?x=" }));
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rejects localhost when flag is off", async () => {

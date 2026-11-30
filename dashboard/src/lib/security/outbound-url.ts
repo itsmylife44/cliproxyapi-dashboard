@@ -236,20 +236,47 @@ const ALWAYS_BLOCKED_HOSTS = new Set([
 export const PROVIDER_BASE_URL_SCHEMES: readonly string[] = ["http:", "https:"];
 export const PROVIDER_PROXY_URL_SCHEMES: readonly string[] = ["http:", "https:", "socks5:", "socks5h:"];
 
-export type OutboundUrlRejection = "invalid_url" | "invalid_scheme" | "private_host" | "dns_failed";
+export type OutboundUrlRejection =
+  | "invalid_url"
+  | "invalid_scheme"
+  | "query_not_allowed"
+  | "private_host"
+  | "dns_failed";
 
 export type OutboundUrlCheck =
   | { ok: true; url: URL }
   | { ok: false; reason: OutboundUrlRejection; hostname?: string; resolvedIp?: string };
 
 export interface OutboundUrlOptions {
+  /** Allow any localhost / RFC1918 / link-local target (cloud metadata stays blocked). */
   allowLocal: boolean;
+  /**
+   * Specific local targets that are allowed even when `allowLocal` is false.
+   * Entries are `host` or `host:port` (lowercase). Cloud metadata and the
+   * stack's own infrastructure hosts are never allowed.
+   */
+  allowedLocalHosts?: readonly string[];
   allowedSchemes?: readonly string[];
+  /**
+   * Reject URLs carrying a query string or fragment. CLIProxyAPI builds upstream
+   * URLs by appending a path (e.g. `/chat/completions`) to the base URL, so a
+   * `?` in the base URL turns the appended path into a query parameter and lets
+   * the caller pick an arbitrary upstream path.
+   */
+  rejectQueryAndFragment?: boolean;
+}
+
+function isAllowlistedLocalHost(url: URL, allowedLocalHosts: readonly string[] | undefined): boolean {
+  if (!allowedLocalHosts || allowedLocalHosts.length === 0) return false;
+  const hostname = url.hostname.toLowerCase();
+  const port = url.port || (url.protocol === "https:" ? "443" : url.protocol === "http:" ? "80" : "");
+  return allowedLocalHosts.includes(hostname) || allowedLocalHosts.includes(`${hostname}:${port}`);
 }
 
 /**
- * Validate a user-supplied outbound URL: scheme allowlist, private/internal host
- * block, and a DNS resolution check against rebinding to private addresses.
+ * Validate a user-supplied outbound URL: scheme allowlist, optional query/fragment
+ * block, private/internal host block, and a DNS resolution check against
+ * rebinding to private addresses.
  */
 export async function checkOutboundUrl(raw: string, options: OutboundUrlOptions): Promise<OutboundUrlCheck> {
   const allowedSchemes = options.allowedSchemes ?? PROVIDER_BASE_URL_SCHEMES;
@@ -265,6 +292,10 @@ export async function checkOutboundUrl(raw: string, options: OutboundUrlOptions)
     return { ok: false, reason: "invalid_scheme" };
   }
 
+  if (options.rejectQueryAndFragment && (raw.includes("?") || raw.includes("#"))) {
+    return { ok: false, reason: "query_not_allowed" };
+  }
+
   const hostname = url.hostname.toLowerCase();
   if (!hostname) {
     return { ok: false, reason: "invalid_url" };
@@ -274,7 +305,9 @@ export async function checkOutboundUrl(raw: string, options: OutboundUrlOptions)
     return { ok: false, reason: "private_host", hostname };
   }
 
-  if (isPrivateHost(hostname, options.allowLocal)) {
+  const allowLocal = options.allowLocal || isAllowlistedLocalHost(url, options.allowedLocalHosts);
+
+  if (isPrivateHost(hostname, allowLocal)) {
     return { ok: false, reason: "private_host", hostname };
   }
 
@@ -283,7 +316,7 @@ export async function checkOutboundUrl(raw: string, options: OutboundUrlOptions)
     try {
       const resolved = await lookup(hostname, { all: true });
       for (const entry of resolved) {
-        if (isPrivateResolvedIP(entry.address, options.allowLocal)) {
+        if (isPrivateResolvedIP(entry.address, allowLocal)) {
           return { ok: false, reason: "private_host", hostname, resolvedIp: entry.address };
         }
       }
@@ -301,11 +334,34 @@ export function describeOutboundUrlRejection(reason: OutboundUrlRejection): stri
       return "Invalid URL";
     case "invalid_scheme":
       return "Unsupported URL scheme";
+    case "query_not_allowed":
+      return "URL must not contain a query string or fragment";
     case "private_host":
       return "Cannot connect to private or localhost addresses";
     case "dns_failed":
       return "Could not resolve hostname";
   }
+}
+
+/** Which local targets a given user may point a custom provider at. */
+export interface ProviderUrlPolicy {
+  allowLocal: boolean;
+  allowedLocalHosts: readonly string[];
+}
+
+/**
+ * Admins may target any local address when ALLOW_LOCAL_PROVIDER_URLS is on.
+ * Non-admins never get blanket local access: they may only use the local hosts
+ * the operator listed in ALLOWED_LOCAL_PROVIDER_HOSTS (e.g. an Ollama endpoint).
+ */
+export function providerUrlPolicyFor(
+  isAdmin: boolean,
+  config: { allowLocalProviderUrls: boolean; allowedLocalProviderHosts: readonly string[] }
+): ProviderUrlPolicy {
+  return {
+    allowLocal: isAdmin && config.allowLocalProviderUrls,
+    allowedLocalHosts: config.allowedLocalProviderHosts,
+  };
 }
 
 /**
@@ -314,14 +370,22 @@ export function describeOutboundUrlRejection(reason: OutboundUrlRejection): stri
  */
 export async function validateProviderEndpointUrls(
   input: { baseUrl?: string | null; proxyUrl?: string | null },
-  allowLocal: boolean
+  policy: ProviderUrlPolicy
 ): Promise<string | null> {
   if (input.baseUrl) {
-    const check = await checkOutboundUrl(input.baseUrl, { allowLocal, allowedSchemes: PROVIDER_BASE_URL_SCHEMES });
+    const check = await checkOutboundUrl(input.baseUrl, {
+      ...policy,
+      allowedSchemes: PROVIDER_BASE_URL_SCHEMES,
+      rejectQueryAndFragment: true,
+    });
     if (!check.ok) return `Base URL rejected: ${describeOutboundUrlRejection(check.reason)}`;
   }
   if (input.proxyUrl && input.proxyUrl.trim() !== "") {
-    const check = await checkOutboundUrl(input.proxyUrl.trim(), { allowLocal, allowedSchemes: PROVIDER_PROXY_URL_SCHEMES });
+    const check = await checkOutboundUrl(input.proxyUrl.trim(), {
+      ...policy,
+      allowedSchemes: PROVIDER_PROXY_URL_SCHEMES,
+      rejectQueryAndFragment: true,
+    });
     if (!check.ok) return `Proxy URL rejected: ${describeOutboundUrlRejection(check.reason)}`;
   }
   return null;

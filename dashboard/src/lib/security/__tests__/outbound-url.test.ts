@@ -7,6 +7,8 @@ import {
   checkOutboundUrl,
   validateProviderEndpointUrls,
   PROVIDER_PROXY_URL_SCHEMES,
+  providerUrlPolicyFor,
+  type ProviderUrlPolicy,
 } from "@/lib/security/outbound-url";
 
 describe("checkOutboundUrl", () => {
@@ -84,6 +86,9 @@ describe("checkOutboundUrl", () => {
   });
 });
 
+const STRICT: ProviderUrlPolicy = { allowLocal: false, allowedLocalHosts: [] };
+const ADMIN_LOCAL: ProviderUrlPolicy = { allowLocal: true, allowedLocalHosts: [] };
+
 describe("validateProviderEndpointUrls", () => {
   beforeEach(() => {
     lookupMock.mockReset();
@@ -92,13 +97,13 @@ describe("validateProviderEndpointUrls", () => {
 
   it("returns null for safe URLs and empty proxy", async () => {
     await expect(
-      validateProviderEndpointUrls({ baseUrl: "https://api.example.com/v1", proxyUrl: "" }, false)
+      validateProviderEndpointUrls({ baseUrl: "https://api.example.com/v1", proxyUrl: "" }, STRICT)
     ).resolves.toBeNull();
   });
 
-  it("rejects a base URL pointing at docker-proxy", async () => {
+  it("rejects a base URL pointing at docker-proxy, even for admins with local access", async () => {
     await expect(
-      validateProviderEndpointUrls({ baseUrl: "http://docker-proxy:2375/containers/create?x=" }, true)
+      validateProviderEndpointUrls({ baseUrl: "http://docker-proxy:2375/containers/create" }, ADMIN_LOCAL)
     ).resolves.toMatch(/^Base URL rejected/);
   });
 
@@ -106,8 +111,61 @@ describe("validateProviderEndpointUrls", () => {
     await expect(
       validateProviderEndpointUrls(
         { baseUrl: "https://api.example.com/v1", proxyUrl: "http://172.18.0.5:2375" },
-        false
+        STRICT
       )
     ).resolves.toMatch(/^Proxy URL rejected/);
+  });
+
+  it.each([
+    "https://api.example.com/v1?",
+    "https://api.example.com/containers/create?name=x&",
+    "https://api.example.com/v1#frag",
+  ])("rejects base URL with query or fragment: %s", async (baseUrl) => {
+    await expect(validateProviderEndpointUrls({ baseUrl }, ADMIN_LOCAL)).resolves.toBe(
+      "Base URL rejected: URL must not contain a query string or fragment"
+    );
+  });
+
+  it("lets a non-admin use only allowlisted local hosts", async () => {
+    const policy: ProviderUrlPolicy = { allowLocal: false, allowedLocalHosts: ["host.docker.internal:11434"] };
+    lookupMock.mockResolvedValue([{ address: "192.168.65.254", family: 4 }]);
+    await expect(
+      validateProviderEndpointUrls({ baseUrl: "http://host.docker.internal:11434/v1" }, policy)
+    ).resolves.toBeNull();
+    await expect(
+      validateProviderEndpointUrls({ baseUrl: "http://host.docker.internal:8080/v1" }, policy)
+    ).resolves.toMatch(/^Base URL rejected/);
+    await expect(
+      validateProviderEndpointUrls({ baseUrl: "http://192.168.1.10:11434/v1" }, policy)
+    ).resolves.toMatch(/^Base URL rejected/);
+  });
+
+  it("never allowlists cloud metadata or infrastructure hosts", async () => {
+    const policy: ProviderUrlPolicy = {
+      allowLocal: false,
+      allowedLocalHosts: ["169.254.169.254", "docker-proxy:2375"],
+    };
+    await expect(
+      validateProviderEndpointUrls({ baseUrl: "http://169.254.169.254/latest" }, policy)
+    ).resolves.toMatch(/^Base URL rejected/);
+    await expect(
+      validateProviderEndpointUrls({ baseUrl: "http://docker-proxy:2375/v1" }, policy)
+    ).resolves.toMatch(/^Base URL rejected/);
+  });
+});
+
+describe("providerUrlPolicyFor", () => {
+  const config = { allowLocalProviderUrls: true, allowedLocalProviderHosts: ["ollama:11434"] };
+
+  it("gives admins blanket local access when the flag is on", () => {
+    expect(providerUrlPolicyFor(true, config)).toEqual({ allowLocal: true, allowedLocalHosts: ["ollama:11434"] });
+  });
+
+  it("limits non-admins to the allowlist even when the flag is on", () => {
+    expect(providerUrlPolicyFor(false, config)).toEqual({ allowLocal: false, allowedLocalHosts: ["ollama:11434"] });
+  });
+
+  it("denies local access to admins when the flag is off", () => {
+    expect(providerUrlPolicyFor(true, { ...config, allowLocalProviderUrls: false }).allowLocal).toBe(false);
   });
 });

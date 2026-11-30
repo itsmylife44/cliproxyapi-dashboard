@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
+vi.mock("@/lib/security/provider-url-policy", () => ({
+  getProviderUrlPolicy: vi.fn().mockResolvedValue({ allowLocal: false, allowedLocalHosts: [] }),
+}));
+
 vi.mock("@/lib/security/outbound-url", () => ({
   validateProviderEndpointUrls: vi.fn().mockResolvedValue(null),
 }));

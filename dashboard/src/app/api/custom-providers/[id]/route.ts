@@ -14,6 +14,7 @@ import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync"
 import { Errors, apiSuccess } from "@/lib/errors";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
+import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { HttpUrlSchema } from "@/lib/validation/schemas";
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -77,7 +78,7 @@ export async function PATCH(
 
     const urlError = await validateProviderEndpointUrls(
       { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
-      env.ALLOW_LOCAL_PROVIDER_URLS
+      await getProviderUrlPolicy(session.userId)
     );
     if (urlError) {
       logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");

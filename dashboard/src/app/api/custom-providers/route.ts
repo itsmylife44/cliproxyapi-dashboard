@@ -10,10 +10,10 @@ import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
 import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
 import { CreateCustomProviderSchema } from "@/lib/validation/schemas";
 import { Errors } from "@/lib/errors";
-import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
+import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 
 export async function GET() {
   const session = await verifySession();
@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
 
     const urlError = await validateProviderEndpointUrls(
       { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
-      env.ALLOW_LOCAL_PROVIDER_URLS
+      await getProviderUrlPolicy(session.userId)
     );
     if (urlError) {
       logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");

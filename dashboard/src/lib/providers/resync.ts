@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import { decryptProviderKey } from "@/lib/providers/encrypt";
-import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { removeCustomProvidersFromProxy, syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
+import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { invalidateProxyModelsCache } from "@/lib/cache";
 import { logger } from "@/lib/logger";
 
@@ -21,8 +23,26 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
   if (providers.length === 0) return [];
 
   const results: ResyncResult[] = [];
+  const unsafeProviderIds: string[] = [];
 
   for (const provider of providers) {
+    // Rows stored before URL validation existed (or before the owner lost
+    // privileges) must not be pushed back into CLIProxyAPI. Validate against
+    // the owner's current policy and evict unsafe entries from the proxy.
+    const urlError = await validateProviderEndpointUrls(
+      { baseUrl: provider.baseUrl, proxyUrl: provider.proxyUrl },
+      await getProviderUrlPolicy(provider.userId)
+    );
+    if (urlError) {
+      logger.warn(
+        { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError },
+        "Resync: skipping custom provider with unsafe URL"
+      );
+      unsafeProviderIds.push(provider.providerId);
+      results.push({ providerId: provider.providerId, name: provider.name, status: "skipped", reason: "unsafe_url" });
+      continue;
+    }
+
     // Keyless providers (e.g. local Ollama): apiKeyHash is null by design.
     // Sync them with an empty key — Management API payload shape stays stable
     // and downstream consumers see a consistent "api-key-entries": [{ "api-key": "" }].
@@ -63,6 +83,13 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
     } catch (err) {
       logger.error({ err, providerId: provider.providerId }, "Resync: sync threw");
       results.push({ providerId: provider.providerId, name: provider.name, status: "failed", reason: "sync_threw" });
+    }
+  }
+
+  if (unsafeProviderIds.length > 0) {
+    const removal = await removeCustomProvidersFromProxy(unsafeProviderIds);
+    if (removal.syncStatus !== "ok") {
+      logger.error({ providerIds: unsafeProviderIds }, "Resync: failed to evict unsafe providers from CLIProxyAPI");
     }
   }
 

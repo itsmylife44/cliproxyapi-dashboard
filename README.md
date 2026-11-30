@@ -91,7 +91,9 @@ Custom providers pointing at `localhost` or private networks are blocked by defa
 2. Restart the dashboard container (`docker compose up -d dashboard`).
 3. Create a custom provider with the local base URL (e.g. `http://host.docker.internal:11434/v1` for Ollama from within Docker, or `http://localhost:11434/v1` when running the dashboard outside a container). The API key field is optional — leave it empty if the provider doesn't require one.
 
-Cloud instance-metadata addresses (`169.254.169.254`, `100.100.100.200`) stay blocked regardless of this setting.
+`ALLOW_LOCAL_PROVIDER_URLS` applies to **admins only**. To let non-admin users reach specific local endpoints, list them in `ALLOWED_LOCAL_PROVIDER_HOSTS` (comma-separated `host` or `host:port`, e.g. `host.docker.internal:11434,ollama:11434`). Everything else local stays blocked for them.
+
+Cloud instance-metadata addresses (`169.254.169.254`, `100.100.100.200`) and the stack's own services (`docker-proxy`, `postgres`, `dashboard`) stay blocked regardless of these settings. Base URLs must not contain a query string (`?`) or fragment (`#`).
 
 ## Telegram Quota Alerts
 

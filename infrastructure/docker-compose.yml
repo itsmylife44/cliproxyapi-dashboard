@@ -88,7 +88,7 @@ services:
     mem_limit: 128m
     mem_reservation: 32m
     networks:
-      - backend
+      - docker_api  # isolated: only the dashboard may reach the Docker API
     environment:
       # Allow container/image management + pull/restart/create operations
       CONTAINERS: 1
@@ -162,6 +162,7 @@ services:
     networks:
       - frontend
       - backend
+      - docker_api
     environment:
       DATABASE_URL: postgresql://cliproxyapi:${POSTGRES_PASSWORD}@postgres:5432/cliproxyapi
       CLIPROXYAPI_MANAGEMENT_URL: http://cliproxyapi:8317/v0/management
@@ -331,3 +332,13 @@ networks:
     driver: bridge
     name: cliproxyapi_backend
     internal: true  # No external internet access
+
+  # Docker API network (dashboard <-> docker-proxy ONLY).
+  # docker-proxy can create/start containers, which is root-equivalent on the
+  # host. It must never share a network with services that make outbound
+  # requests to user-supplied URLs (cliproxyapi, sidecars, collectors), or an
+  # SSRF through a custom provider base URL becomes host RCE.
+  docker_api:
+    driver: bridge
+    name: cliproxyapi_docker_api
+    internal: true

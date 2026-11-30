@@ -711,6 +711,7 @@
     "fieldApiKeyEditHint": "Leave empty to keep existing API key",
     "fieldApiKeyOptionalHint": "Optional. Leave empty for providers that don't require authentication (e.g. local Ollama).",
     "fieldPrefixHint": "Model name prefix for routing",
+    "fieldPrefixLockedHint": "Your models are available as {prefix}/model-alias. The prefix is set automatically to keep your models separate from other users.",
     "modelMappingsLabel": "Model Mappings",
     "addModelButton": "+ Add Model",
     "modelUpstreamPlaceholder": "gpt-4",

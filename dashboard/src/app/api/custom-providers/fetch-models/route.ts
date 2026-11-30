@@ -10,8 +10,8 @@ import {
   describeOutboundUrlRejection,
   getFetchNetworkErrorMessage,
 } from "@/lib/security/outbound-url";
+import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { apiError, Errors, ERROR_CODE } from "@/lib/errors";
-import { env } from "@/lib/env";
 
 interface OpenAIModel {
   id: string;
@@ -48,7 +48,8 @@ export async function POST(request: NextRequest) {
 
     // SSRF protection: scheme allowlist, private/internal host block, DNS rebinding check
     const urlCheck = await checkOutboundUrl(`${normalizedBaseUrl}/models`, {
-      allowLocal: env.ALLOW_LOCAL_PROVIDER_URLS,
+      ...(await getProviderUrlPolicy(session.userId)),
+      rejectQueryAndFragment: true,
     });
     if (!urlCheck.ok) {
       logger.warn(

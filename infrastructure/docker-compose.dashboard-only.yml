@@ -53,6 +53,7 @@ services:
       DASHBOARD_URL: ${DASHBOARD_URL}
       GITHUB_REPO: ${GITHUB_REPO:-itsmylife44/cliproxyapi-dashboard}
       ALLOW_LOCAL_PROVIDER_URLS: ${ALLOW_LOCAL_PROVIDER_URLS:-false}
+      ALLOWED_LOCAL_PROVIDER_HOSTS: ${ALLOWED_LOCAL_PROVIDER_HOSTS:-}
     env_file:
       - ./.env
     volumes:

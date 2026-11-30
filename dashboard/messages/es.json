@@ -711,6 +711,7 @@
     "fieldApiKeyEditHint": "Dejar vacío para mantener la clave API actual",
     "fieldApiKeyOptionalHint": "Opcional. Dejar vacío para proveedores que no requieren autenticación (ej. Ollama local).",
     "fieldPrefixHint": "Prefijo del nombre del modelo para el enrutamiento",
+    "fieldPrefixLockedHint": "Tus modelos están disponibles como {prefix}/alias-del-modelo. El prefijo se asigna automáticamente para mantener tus modelos separados de los de otros usuarios.",
     "modelMappingsLabel": "Mapeos de Modelos",
     "addModelButton": "+ Añadir Modelo",
     "modelUpstreamPlaceholder": "gpt-4",

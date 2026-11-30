@@ -78,7 +78,18 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true")
-    .describe("Allow custom providers to target localhost and RFC1918 addresses (self-hosted only). Cloud-metadata addresses remain blocked."),
+    .describe("Allow admins to point custom providers at localhost and RFC1918 addresses (self-hosted only). Cloud-metadata addresses remain blocked. Non-admins are limited to ALLOWED_LOCAL_PROVIDER_HOSTS."),
+
+  ALLOWED_LOCAL_PROVIDER_HOSTS: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((h) => h.trim().toLowerCase())
+        .filter((h) => h.length > 0)
+    )
+    .describe("Comma-separated local hosts (host or host:port) that non-admin users may use for custom providers, e.g. host.docker.internal:11434"),
 });
 
 function parseEnv() {

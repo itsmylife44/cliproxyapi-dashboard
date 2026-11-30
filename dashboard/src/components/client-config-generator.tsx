@@ -201,13 +201,13 @@ export function ClientConfigGenerator({
                     <Button
                       variant="secondary"
                       onClick={() => void handleCopy(fileKey, file.content)}
-                      className="px-2.5 py-1 text-xs"
+                      size="sm"
                     >
                       {isCopied ? tCommon("copied") : tCommon("copy")}
                     </Button>
                     <Button
                       onClick={() => downloadTextFile(file.content, file.filename, file.mimeType)}
-                      className="px-2.5 py-1 text-xs"
+                      size="sm"
                     >
                       {t("downloadButton")}
                     </Button>

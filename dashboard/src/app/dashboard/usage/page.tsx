@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { Button } from "@/components/ui/button";
+import { RefreshIcon } from "@/components/ui/icons";
 import { CHART_COLORS, formatCompact } from "@/components/ui/chart-theme";
 import { useToast } from "@/components/ui/toast";
 import { TimeFilter, getDateRange, type DateFilter } from "@/components/usage/time-filter";
@@ -277,26 +279,17 @@ export default function UsagePage() {
             <span className={`h-1.5 w-1.5 rounded-full ${getCollectionStatusColor(collectionStatus)}`} />
             <span>{getCollectionStatusText(collectionStatus)}</span>
           </span>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="icon"
             onClick={() => void handleRefresh()}
             disabled={loading || refreshing}
             aria-label={t("refreshButton")}
             title={t("refreshButton")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            className="h-7 w-7"
           >
-            <svg
-              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-              <polyline points="21 3 21 9 15 9" />
-            </svg>
-          </button>
+            <RefreshIcon spinning={refreshing} />
+          </Button>
         </div>
       </div>
 

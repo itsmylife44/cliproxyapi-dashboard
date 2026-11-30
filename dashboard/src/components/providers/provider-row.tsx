@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { ChevronIcon } from "@/components/ui/icons";
 import type { CustomProvider } from "@/components/providers/custom-provider-section";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -59,26 +60,28 @@ export function ProviderRow({
       <p className="text-xs text-[var(--text-secondary)]">{provider.models.length}</p>
 
       <div className="flex items-center gap-1">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="icon"
           onClick={() => onMoveUp(provider.id, provider.groupId, index)}
           disabled={isFirst || !canMutate}
-          className="flex size-6 items-center justify-center rounded-sm border border-[var(--surface-border)] bg-[var(--surface-muted)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:hover:bg-[var(--surface-muted)] disabled:hover:text-[var(--text-secondary)] transition-colors"
+          className="size-6 rounded-sm bg-[var(--surface-muted)]"
           title={t("moveProviderUp")}
           aria-label={t("moveProviderUpLabel", { name: provider.name })}
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
-        </button>
-        <button
-          type="button"
+          <ChevronIcon expanded className="size-3" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
           onClick={() => onMoveDown(provider.id, provider.groupId, index)}
           disabled={isLast || !canMutate}
-          className="flex size-6 items-center justify-center rounded-sm border border-[var(--surface-border)] bg-[var(--surface-muted)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:hover:bg-[var(--surface-muted)] disabled:hover:text-[var(--text-secondary)] transition-colors"
+          className="size-6 rounded-sm bg-[var(--surface-muted)]"
           title={t("moveProviderDown")}
           aria-label={t("moveProviderDownLabel", { name: provider.name })}
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
+          <ChevronIcon className="size-3" />
+        </Button>
       </div>
 
       <div
@@ -87,7 +90,7 @@ export function ProviderRow({
       >
         <Button
           variant="secondary"
-          className="px-2.5 py-1 text-xs"
+          size="sm"
           onClick={() => onEdit(provider)}
           disabled={!canMutate}
         >
@@ -95,7 +98,7 @@ export function ProviderRow({
         </Button>
         <Button
           variant="danger"
-          className="px-2.5 py-1 text-xs"
+          size="sm"
           onClick={() => onDelete(provider.id)}
           disabled={!canMutate}
         >

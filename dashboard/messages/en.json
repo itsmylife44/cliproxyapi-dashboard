@@ -881,9 +881,14 @@
       "nextRefill": "Next refill"
     },
     "autoResetToggle": "Auto-reset",
-    "autoResetWhenLabel": "Trigger when",
-    "autoReset5hLabel": "5h <=",
-    "autoResetWeeklyLabel": "Weekly <=",
+    "autoResetConfigureButton": "Configure",
+    "autoResetShortTermTitle": "Short-term window",
+    "autoResetLongTermTitle": "Long-term window",
+    "autoResetRemainingLabel": "Remaining ≤",
+    "autoResetTimeLeftLabel": "Reset time left ≥",
+    "autoResetAnyHint": "0 = any",
+    "autoResetRuleHint": "Redeems a banked reset credit when every active window meets all conditions (10m cooldown).",
+    "autoResetLastStatus": "Last attempt: {status}",
     "autoResetCreditsCount": "{count} credits",
     "autoResetNowButton": "Reset now",
     "autoResetSaveFailed": "Failed to save auto-reset setting",
@@ -898,8 +903,7 @@
       "noCredit": "No credits remaining",
       "unavailable": "Unavailable",
       "openDashboard": "Open Dashboard"
-    },
-    "autoResetDaysLeftLabel": "Reset >="
+    }
   },
   "usage": {
     "pageTitle": "Usage",

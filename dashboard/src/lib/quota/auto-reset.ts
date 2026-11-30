@@ -15,6 +15,7 @@ import {
   shouldTriggerAutoReset,
   type AutoResetCreditSummary,
   type AutoResetRule,
+  type AutoResetRulePatch,
   type AutoResetRulesMap,
   type AutoResetWindows,
   type ExecuteResetResult,
@@ -87,9 +88,7 @@ async function updateAutoResetRule(
   });
 }
 
-export async function upsertAutoResetRule(authIndex: string, patch: Pick<AutoResetRule,
-  "enabled" | "prime" | "fiveHourThresholdPct" | "weeklyThresholdPct" | "minWeeklyDaysLeft"
->) {
+export async function upsertAutoResetRule(authIndex: string, patch: AutoResetRulePatch) {
   return updateAutoResetRule(authIndex, (rule) => normalizeAutoResetRule({ ...rule, ...patch }));
 }
 

@@ -61,7 +61,7 @@ export function LiveLogs({
           <Button
             variant="ghost"
             onClick={onClearLogs}
-            className="px-3 py-1 text-xs"
+            size="sm"
           >
             {t('clearButton')}
           </Button>

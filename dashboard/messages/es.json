@@ -881,9 +881,6 @@
       "nextRefill": "Próxima recarga"
     },
     "autoResetToggle": "Auto-reset",
-    "autoResetWhenLabel": "Activar cuando",
-    "autoReset5hLabel": "5h <=",
-    "autoResetWeeklyLabel": "Semanal <=",
     "autoResetCreditsCount": "{count} créditos",
     "autoResetNowButton": "Reiniciar ahora",
     "autoResetSaveFailed": "No se pudo guardar la regla de auto-reset",
@@ -899,7 +896,14 @@
       "unavailable": "No disponible",
       "openDashboard": "Abrir el panel"
     },
-    "autoResetDaysLeftLabel": "Reset >="
+    "autoResetConfigureButton": "Configurar",
+    "autoResetShortTermTitle": "Ventana a corto plazo",
+    "autoResetLongTermTitle": "Ventana a largo plazo",
+    "autoResetRemainingLabel": "Restante ≤",
+    "autoResetTimeLeftLabel": "Tiempo hasta reinicio ≥",
+    "autoResetAnyHint": "0 = cualquiera",
+    "autoResetRuleHint": "Canjea un crédito de reinicio cuando todas las ventanas activas cumplen las condiciones (10 min de espera).",
+    "autoResetLastStatus": "Último intento: {status}"
   },
   "usage": {
     "pageTitle": "Uso",

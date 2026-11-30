@@ -1,21 +1,34 @@
 /**
  * Node.js-only instrumentation — imported conditionally from instrumentation.ts.
- * Starts a periodic quota alert checker with a configurable interval.
- * Both the check interval and alert cooldown are read from DB settings.
+ * Runs a single 1-minute central scheduler that dispatches registered periodic tasks in-process.
  */
 
 import { runAlertCheck, getCheckIntervalMs } from "@/lib/quota-alerts";
+import { getQuotaData } from "@/lib/quota/quota-loader";
 import { recordQuotaSnapshots, pruneQuotaSnapshotsIfDue, type PreviousSnapshots } from "@/lib/quota/quota-snapshots";
 import { evaluateAutoResetsForAccounts } from "@/lib/quota/auto-reset";
 import { primeIdleWindows } from "@/lib/quota/auto-prime";
+import { runUsageCollection } from "@/lib/usage/collect";
 import { resyncCustomProviders } from "@/lib/providers/resync";
 import { logger } from "@/lib/logger";
-import type { QuotaResponse } from "@/lib/model-first-monitoring";
 
-// Idempotency guard for HMR in dev — prevents duplicate intervals
+const TICK_MS = 60_000;
+const FALLBACK_QUOTA_INTERVAL_MS = 5 * 60_000;
+
+interface ScheduledTask {
+  name: string;
+  getIntervalMs: () => number | Promise<number>;
+  run: () => Promise<void>;
+  lastRunAt: number;
+  running: boolean;
+}
+
+// Idempotency guard for HMR in dev — prevents duplicate schedulers
 const globalForScheduler = globalThis as typeof globalThis & {
   __quotaSchedulerRegistered?: boolean;
 };
+
+const scheduledTasks: ScheduledTask[] = [];
 
 function scheduleTimeout(callback: () => void | Promise<void>, delayMs: number) {
   const timer = setTimeout(callback, delayMs);
@@ -23,154 +36,114 @@ function scheduleTimeout(callback: () => void | Promise<void>, delayMs: number) 
   return timer;
 }
 
+/** Registers a periodic task with the central 1-minute scheduler. */
+export function scheduleTask(
+  name: string,
+  intervalMs: number | (() => number | Promise<number>),
+  run: () => Promise<void>
+): void {
+  scheduledTasks.push({
+    name,
+    getIntervalMs: typeof intervalMs === "function" ? intervalMs : () => intervalMs,
+    run,
+    lastRunAt: 0,
+    running: false,
+  });
+}
+
+async function runUsageCollector(): Promise<void> {
+  if (!process.env.MANAGEMENT_API_KEY && !process.env.COLLECTOR_API_KEY) return;
+  const res = await runUsageCollection();
+  if (!res.ok) {
+    logger.warn({ status: res.status }, "Usage collector returned non-OK");
+  }
+}
+
+async function runQuotaCycle(): Promise<void> {
+  if (!process.env.MANAGEMENT_API_KEY) {
+    logger.warn("Quota scheduler: MANAGEMENT_API_KEY not set, skipping");
+    return;
+  }
+
+  const publicDashboardUrl =
+    process.env.NEXTAUTH_URL ?? process.env.DASHBOARD_URL ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
+
+  const quotaObservedAfter = Date.now();
+  const quotaData = await getQuotaData(false);
+
+  if (quotaData?.accounts?.length) {
+    let previous: PreviousSnapshots = new Map();
+    try {
+      previous = await recordQuotaSnapshots(quotaData.accounts);
+    } catch (err) {
+      logger.error({ err }, "Quota scheduler: failed to record quota snapshots");
+    }
+    try {
+      await evaluateAutoResetsForAccounts(quotaData.accounts, publicDashboardUrl);
+    } catch (err) {
+      logger.error({ err }, "Quota scheduler: failed to evaluate auto-resets");
+    }
+    try {
+      await primeIdleWindows(quotaData.accounts, previous, quotaObservedAfter);
+    } catch (err) {
+      logger.error({ err }, "Quota scheduler: failed to prime idle windows");
+    }
+    await pruneQuotaSnapshotsIfDue();
+  }
+
+  const result = await runAlertCheck(async () => quotaData, publicDashboardUrl);
+  if (result.alertsSent && result.alertsSent > 0) {
+    logger.info({ alertsSent: result.alertsSent }, "Scheduled quota alert check: alerts sent");
+  }
+}
+
+function startCentralScheduler(): void {
+  const tick = async () => {
+    const startedAt = Date.now();
+    await Promise.all(
+      scheduledTasks.map(async (task) => {
+        if (task.running) return;
+        let intervalMs = TICK_MS;
+        try {
+          intervalMs = await task.getIntervalMs();
+        } catch {
+          intervalMs = FALLBACK_QUOTA_INTERVAL_MS;
+        }
+        if (task.lastRunAt > 0 && Date.now() - task.lastRunAt < intervalMs) return;
+
+        task.running = true;
+        task.lastRunAt = Date.now();
+        try {
+          await task.run();
+        } catch (err) {
+          logger.error({ err, task: task.name }, "Scheduled task failed");
+        } finally {
+          task.running = false;
+        }
+      })
+    );
+    const delay = Math.max(5_000, TICK_MS - (Date.now() - startedAt));
+    scheduleTimeout(tick, delay);
+  };
+
+  scheduleTimeout(tick, 10_000);
+}
+
 export function registerNodeInstrumentation() {
   if (globalForScheduler.__quotaSchedulerRegistered) return;
   globalForScheduler.__quotaSchedulerRegistered = true;
 
-  // Delay start to let the server fully initialize
-  const STARTUP_DELAY_MS = 30_000; // 30 seconds
-
-  scheduleTimeout(() => {
-    startUsageCollectorScheduler();
-  }, 10_000);
-
-  scheduleTimeout(() => {
-    startQuotaAlertScheduler();
-  }, STARTUP_DELAY_MS);
+  scheduleTask("usage-collector", TICK_MS, runUsageCollector);
+  scheduleTask(
+    "quota-cycle",
+    () => getCheckIntervalMs().catch(() => FALLBACK_QUOTA_INTERVAL_MS),
+    runQuotaCycle
+  );
+  startCentralScheduler();
 
   scheduleTimeout(() => {
     resyncCustomProviders().catch((err) => {
       logger.error({ err }, "Startup custom provider resync failed");
     });
   }, 15_000);
-}
-
-function startUsageCollectorScheduler() {
-  const COLLECT_INTERVAL_MS = 60_000;
-  let isRunning = false;
-
-  const run = async () => {
-    if (isRunning) return;
-    isRunning = true;
-
-    try {
-      const managementKey = process.env.MANAGEMENT_API_KEY;
-      const collectorKey = process.env.COLLECTOR_API_KEY;
-      if (!managementKey && !collectorKey) {
-        return;
-      }
-
-      const port = process.env.PORT ?? "3000";
-      const internalBaseUrl = `http://127.0.0.1:${port}`;
-      const headers: Record<string, string> = {};
-      if (collectorKey) headers.Authorization = `Bearer ${collectorKey}`;
-      else if (managementKey) headers["X-Internal-Key"] = managementKey;
-
-      const res = await fetch(`${internalBaseUrl}/api/usage/collect`, {
-        method: "POST",
-        headers,
-        signal: AbortSignal.timeout(45_000),
-      });
-      await res.body?.cancel().catch(() => undefined);
-      if (!res.ok) {
-        logger.warn({ status: res.status }, "Usage collector scheduler: /api/usage/collect returned non-OK");
-      }
-    } catch (error) {
-      logger.warn({ err: error }, "Usage collector scheduler error");
-    } finally {
-      isRunning = false;
-    }
-  };
-
-  const scheduleNext = async () => {
-    await run();
-    scheduleTimeout(scheduleNext, COLLECT_INTERVAL_MS);
-  };
-
-  scheduleNext();
-}
-
-function startQuotaAlertScheduler() {
-  let isRunning = false;
-
-  const run = async () => {
-    if (isRunning) return;
-    isRunning = true;
-
-    try {
-      const managementKey = process.env.MANAGEMENT_API_KEY;
-      if (!managementKey) {
-        logger.warn("Quota alert scheduler: MANAGEMENT_API_KEY not set, skipping");
-        return;
-      }
-
-      const port = process.env.PORT ?? "3000";
-      const internalBaseUrl = `http://127.0.0.1:${port}`;
-      const publicDashboardUrl = process.env.NEXTAUTH_URL ?? process.env.DASHBOARD_URL ?? internalBaseUrl;
-
-      const quotaObservedAfter = Date.now();
-      let quotaData: QuotaResponse | null = null;
-      try {
-        const res = await fetch(`${internalBaseUrl}/api/quota`, {
-          headers: { "X-Internal-Key": managementKey },
-          signal: AbortSignal.timeout(60_000),
-        });
-        if (!res.ok) {
-          logger.warn({ status: res.status }, "Quota scheduler: failed to fetch /api/quota");
-        } else {
-          quotaData = (await res.json()) as QuotaResponse;
-        }
-      } catch (err) {
-        logger.warn({ err }, "Quota scheduler: error fetching /api/quota");
-      }
-
-      if (quotaData?.accounts?.length) {
-        let previous: PreviousSnapshots = new Map();
-        try {
-          previous = await recordQuotaSnapshots(quotaData.accounts);
-        } catch (err) {
-          logger.error({ err }, "Quota scheduler: failed to record quota snapshots");
-        }
-        try {
-          await evaluateAutoResetsForAccounts(quotaData.accounts, publicDashboardUrl);
-        } catch (err) {
-          logger.error({ err }, "Quota scheduler: failed to evaluate auto-resets");
-        }
-        try {
-          await primeIdleWindows(quotaData.accounts, previous, quotaObservedAfter);
-        } catch (err) {
-          logger.error({ err }, "Quota scheduler: failed to prime idle windows");
-        }
-        await pruneQuotaSnapshotsIfDue();
-      }
-
-      const result = await runAlertCheck(async () => quotaData, publicDashboardUrl);
-
-      if (result.alertsSent && result.alertsSent > 0) {
-        logger.info(
-          { alertsSent: result.alertsSent },
-          "Scheduled quota alert check: alerts sent"
-        );
-      }
-    } catch (error) {
-      // Log but never crash — scheduler errors must not take down the server
-      logger.error({ error }, "Quota alert scheduler error");
-    } finally {
-      isRunning = false;
-    }
-  };
-
-  // Use recursive setTimeout so interval can be re-read from DB each cycle
-  const scheduleNext = async () => {
-    await run();
-    try {
-      const intervalMs = await getCheckIntervalMs();
-      scheduleTimeout(scheduleNext, intervalMs);
-    } catch {
-      // Fallback to 5 minutes if DB read fails
-      scheduleTimeout(scheduleNext, 5 * 60 * 1000);
-    }
-  };
-
-  scheduleNext();
 }

@@ -267,7 +267,6 @@ function calibrateSeries(
   windowTimeline: EstimateTimeline;
   segments: DepletionSegment[];
 } {
-  const start = estimateWindowStart(series);
   const windowAcc = createAccumulator();
   const windowTimeline: EstimateTimeline = new Array(series.length).fill(null);
   const segments: DepletionSegment[] = [];

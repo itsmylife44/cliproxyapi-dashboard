@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { API_ENDPOINTS } from "@/lib/api-endpoints";
@@ -205,10 +206,10 @@ export default function LogsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">{t('pageTitle')}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={handleRefresh} disabled={loading} className="px-2.5 py-1 text-xs">
+          <Button onClick={handleRefresh} disabled={loading} size="sm">
             {t('refreshButton')}
           </Button>
-          <Button onClick={confirmClear} disabled={loading} className="px-2.5 py-1 text-xs">
+          <Button onClick={confirmClear} disabled={loading} size="sm">
             {t('clearLogsButton')}
           </Button>
         </div>
@@ -250,29 +251,15 @@ export default function LogsPage() {
               </div>
             </div>
           )}
-          {totalPages > 1 && (
-            <div className="mt-3 flex items-center justify-between">
-              <Button
-                variant="ghost"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-2.5 py-1 text-xs"
-              >
-                {t('previous')}
-              </Button>
-              <span className="text-xs text-[var(--text-muted)]">
-                {t('pageOf', { page: currentPage, total: totalPages })}
-              </span>
-              <Button
-                variant="ghost"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="px-2.5 py-1 text-xs"
-              >
-                {t('next')}
-              </Button>
-            </div>
-          )}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            summary={t('pageOf', { page: currentPage, total: totalPages })}
+            previousLabel={t('previous')}
+            nextLabel={t('next')}
+            className="mt-3"
+          />
       </section>
 
       <div className="border-t border-[var(--surface-border)] pt-4 text-xs text-[var(--text-muted)]">

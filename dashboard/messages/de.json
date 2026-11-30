@@ -881,9 +881,6 @@
       "nextRefill": "Nächste Auffüllung"
     },
     "autoResetToggle": "Auto-Reset",
-    "autoResetWhenLabel": "Auslösen bei",
-    "autoReset5hLabel": "5h <=",
-    "autoResetWeeklyLabel": "Woche <=",
     "autoResetCreditsCount": "{count} Credits",
     "autoResetNowButton": "Jetzt zurücksetzen",
     "autoResetSaveFailed": "Auto-Reset-Einstellung konnte nicht gespeichert werden",
@@ -899,7 +896,14 @@
       "unavailable": "Nicht verfügbar",
       "openDashboard": "Dashboard öffnen"
     },
-    "autoResetDaysLeftLabel": "Reset >="
+    "autoResetConfigureButton": "Konfigurieren",
+    "autoResetShortTermTitle": "Kurzzeitfenster",
+    "autoResetLongTermTitle": "Langzeitfenster",
+    "autoResetRemainingLabel": "Verbleibend ≤",
+    "autoResetTimeLeftLabel": "Restzeit bis Reset ≥",
+    "autoResetAnyHint": "0 = beliebig",
+    "autoResetRuleHint": "Löst einen Reset-Credit ein, wenn alle aktiven Fenster die Bedingungen erfüllen (10 Min. Abklingzeit).",
+    "autoResetLastStatus": "Letzter Versuch: {status}"
   },
   "usage": {
     "pageTitle": "Nutzung",

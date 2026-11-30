@@ -284,15 +284,23 @@ export const SlimAgentConfigSchema = z.object({
 // CUSTOM PROVIDERS
 // ============================================================================
 
+const HTTP_URL_MESSAGE = "Base URL must be a valid URL (http:// or https://)";
+
+/** URL restricted to http/https — blocks docker://, file://, unix:// etc. */
+export const HttpUrlSchema = z
+  .string()
+  .url(HTTP_URL_MESSAGE)
+  .refine((value) => /^https?:\/\//i.test(value), HTTP_URL_MESSAGE);
+
 export const FetchModelsSchema = z.object({
-  baseUrl: z.string().url("Base URL must be a valid URL (http:// or https://)"),
+  baseUrl: HttpUrlSchema,
   apiKey: z.string().optional()
 });
 
 export const CreateCustomProviderSchema = z.object({
   name: z.string().min(1).max(100),
   providerId: z.string().regex(/^[a-z0-9-]+$/, "Provider ID must be lowercase alphanumeric with hyphens"),
-  baseUrl: z.string().url("Base URL must be a valid URL (http:// or https://)"),
+  baseUrl: HttpUrlSchema,
   apiKey: z.string().optional(),
   prefix: z.string().optional(),
   proxyUrl: z.string().optional(),

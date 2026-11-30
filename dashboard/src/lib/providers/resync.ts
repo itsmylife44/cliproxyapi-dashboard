@@ -1,6 +1,12 @@
 import { prisma } from "@/lib/db";
 import { decryptProviderKey } from "@/lib/providers/encrypt";
-import { removeCustomProvidersFromProxy, syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import {
+  ensureForceModelPrefix,
+  removeCustomProvidersFromProxy,
+  syncCustomProviderToProxy,
+} from "@/lib/providers/custom-provider-sync";
+import { effectiveProviderPrefix } from "@/lib/providers/model-prefix";
+import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
 import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { invalidateProxyModelsCache } from "@/lib/cache";
@@ -24,6 +30,8 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
 
   const results: ResyncResult[] = [];
   const unsafeProviderIds: string[] = [];
+  // Resolved lazily on the first non-admin provider; see lib/providers/model-prefix.ts.
+  let prefixIsolation: boolean | null = null;
 
   for (const provider of providers) {
     // Rows stored before URL validation existed (or before the owner lost
@@ -41,6 +49,32 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
       unsafeProviderIds.push(provider.providerId);
       results.push({ providerId: provider.providerId, name: provider.name, status: "skipped", reason: "unsafe_url" });
       continue;
+    }
+
+    // Non-admin providers are always namespaced under their providerId, and are
+    // only pushed once CLIProxyAPI enforces prefixes. Legacy rows get fixed here.
+    const ownerIsAdmin = await isUserAdmin(provider.userId);
+    const prefix = effectiveProviderPrefix({
+      ownerIsAdmin,
+      providerId: provider.providerId,
+      requestedPrefix: provider.prefix,
+    });
+    if (!ownerIsAdmin) {
+      if (prefixIsolation === null) prefixIsolation = await ensureForceModelPrefix();
+      if (!prefixIsolation) {
+        unsafeProviderIds.push(provider.providerId);
+        results.push({
+          providerId: provider.providerId,
+          name: provider.name,
+          status: "failed",
+          reason: "prefix_isolation_unavailable",
+        });
+        continue;
+      }
+      if (provider.prefix !== prefix) {
+        await prisma.customProvider.update({ where: { id: provider.id }, data: { prefix } });
+        logger.info({ providerId: provider.providerId, prefix }, "Resync: applied forced model prefix to non-admin provider");
+      }
     }
 
     // Keyless providers (e.g. local Ollama): apiKeyHash is null by design.
@@ -70,7 +104,7 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
     try {
       const { syncStatus, syncMessage } = await syncCustomProviderToProxy({
         providerId: provider.providerId,
-        prefix: provider.prefix,
+        prefix,
         baseUrl: provider.baseUrl,
         apiKey,
         proxyUrl: provider.proxyUrl,

@@ -12,6 +12,8 @@ interface BasicFieldsProps {
   proxyUrl: string;
   isEdit: boolean;
   saving: boolean;
+  /** Non-admin providers are always prefixed with their providerId (enforced server-side). */
+  prefixLocked?: boolean;
   errors: {
     name: string;
     providerId: string;
@@ -34,6 +36,7 @@ export function BasicFields({
   proxyUrl,
   isEdit,
   saving,
+  prefixLocked = false,
   errors,
   onNameChange,
   onProviderIdChange,
@@ -118,12 +121,16 @@ export function BasicFields({
         <Input
           type="text"
           name="prefix"
-          value={prefix}
+          value={prefixLocked ? providerId : prefix}
           onChange={onPrefixChange}
           placeholder={t("fieldPrefixPlaceholder")}
-          disabled={saving}
+          disabled={saving || prefixLocked}
         />
-        <p className="mt-1.5 text-xs text-[var(--text-muted)]">{t("fieldPrefixHint")}</p>
+        <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+          {prefixLocked
+            ? t("fieldPrefixLockedHint", { prefix: providerId || "provider-id" })
+            : t("fieldPrefixHint")}
+        </p>
       </div>
 
       <div>

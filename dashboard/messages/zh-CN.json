@@ -711,6 +711,7 @@
     "fieldApiKeyEditHint": "留空以保留现有 API 密钥",
     "fieldApiKeyOptionalHint": "可选。无需认证的提供商（如本地 Ollama）可留空。",
     "fieldPrefixHint": "用于路由的模型名称前缀",
+    "fieldPrefixLockedHint": "你的模型以 {prefix}/模型别名 的形式提供。前缀会自动设置，以便将你的模型与其他用户的模型分开。",
     "modelMappingsLabel": "模型映射",
     "addModelButton": "+ 添加模型",
     "modelUpstreamPlaceholder": "gpt-4",

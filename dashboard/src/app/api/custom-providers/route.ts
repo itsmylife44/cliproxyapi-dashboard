@@ -7,13 +7,14 @@ import { encryptProviderKey } from "@/lib/providers/encrypt";
 import { z } from "zod";
 import { checkRateLimitWithPreset } from "@/lib/auth/rate-limit";
 import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
-import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { ensureForceModelPrefix, syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
 import { CreateCustomProviderSchema } from "@/lib/validation/schemas";
 import { Errors } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
 import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
+import { effectiveProviderPrefix, hasPrefixConflict } from "@/lib/providers/model-prefix";
 
 export async function GET() {
   const session = await verifySession();
@@ -127,6 +128,18 @@ export async function POST(request: NextRequest) {
       return Errors.conflict("Provider ID already taken");
     }
 
+    // Non-admin providers are always namespaced under their providerId so they
+    // cannot capture requests for model names served by other providers.
+    const ownerIsAdmin = await isUserAdmin(session.userId);
+    const prefix = effectiveProviderPrefix({
+      ownerIsAdmin,
+      providerId: validated.providerId,
+      requestedPrefix: validated.prefix,
+    });
+    if (prefix && (await hasPrefixConflict(prefix))) {
+      return Errors.conflict("Model prefix already used by another provider");
+    }
+
     const provider = await prisma.customProvider.create({
       data: {
         userId: session.userId,
@@ -135,7 +148,7 @@ export async function POST(request: NextRequest) {
         baseUrl: validated.baseUrl,
         apiKeyHash: validated.apiKey ? hashProviderKey(validated.apiKey) : null,
         apiKeyEncrypted: validated.apiKey ? (encryptProviderKey(validated.apiKey) ?? undefined) : null,
-        prefix: validated.prefix,
+        prefix,
         proxyUrl: validated.proxyUrl,
         headers: validated.headers ? (validated.headers as Record<string, string>) : {},
         isShared: validated.isShared === true,
@@ -167,6 +180,19 @@ export async function POST(request: NextRequest) {
       },
       ipAddress: extractIpAddress(request),
     });
+
+    // Prefix isolation only holds when CLIProxyAPI enforces prefixes; never push
+    // a non-admin provider before that is guaranteed.
+    if (!ownerIsAdmin && !(await ensureForceModelPrefix())) {
+      return NextResponse.json(
+        {
+          provider,
+          syncStatus: "failed",
+          syncMessage: "Backend sync failed - could not enable model prefix isolation",
+        },
+        { status: 201 }
+      );
+    }
 
     const { syncStatus, syncMessage } = await syncCustomProviderToProxy({
       providerId: provider.providerId,

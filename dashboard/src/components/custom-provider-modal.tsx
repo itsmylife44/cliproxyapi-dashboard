@@ -387,6 +387,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
             proxyUrl={proxyUrl}
             isEdit={isEdit}
             saving={saving}
+            prefixLocked={!isAdmin}
             errors={errors}
             onNameChange={handleNameChange}
             onProviderIdChange={setProviderId}

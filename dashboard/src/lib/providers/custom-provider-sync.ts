@@ -213,3 +213,36 @@ export async function removeCustomProvidersFromProxy(providerIds: string[]): Pro
     return { syncStatus: "failed", syncMessage: "Backend removal failed" };
   }
 }
+
+/**
+ * Ensure CLIProxyAPI runs with `force-model-prefix: true`, so a provider with a
+ * prefix only serves `<prefix>/<model>` and never unprefixed model names. This
+ * is what keeps non-admin custom providers from capturing other users' traffic
+ * (see lib/providers/model-prefix.ts). Returns false when it cannot be confirmed.
+ */
+export async function ensureForceModelPrefix(): Promise<boolean> {
+  const managementUrl = getManagementUrl();
+  const secretKey = env.MANAGEMENT_API_KEY;
+  if (!secretKey) return false;
+
+  try {
+    const res = await fetchWithTimeout(`${managementUrl}/force-model-prefix`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${secretKey}`
+      },
+      body: JSON.stringify({ value: true })
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      logger.error({ status: res.status }, "Failed to enable force-model-prefix on CLIProxyAPI");
+      return false;
+    }
+    await res.body?.cancel();
+    return true;
+  } catch (err) {
+    logger.error({ err }, "Failed to enable force-model-prefix on CLIProxyAPI");
+    return false;
+  }
+}

@@ -27,6 +27,20 @@
 - Preserve API key restrictions when exporting and restoring backups.
 - Honor the selected model list in generated Oh My Pi and Claude Code configurations.
 
+## [0.1.93](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.92...dashboard-v0.1.93) (2026-11-30)
+
+
+### Features
+
+* **quota:** derive windows from reported durations, keep reset history, auto-prime idle windows ([#365](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/365)) ([bcad2f6](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/bcad2f6cb0b1d6bd412eeac6e2b78e722954b076))
+
+
+### Bug Fixes
+
+* **i18n:** clarify Simplified Chinese quota, spending and usage labels ([#364](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/364)) ([a18a708](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/a18a70874f25a59d1bb546d597c9e3c23255c3a6))
+* **security:** harden custom providers (resync revalidation, local URLs, model isolation) ([#371](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/371)) ([28e3731](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/28e3731f998e25c2d60ca3ee55870d4b95e4be86))
+* **security:** isolate docker-proxy network and validate provider URLs ([#370](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/370)) ([ad13847](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/ad138470b5e2ff8cee276226ac2f952f0f387c8e))
+
 ## [0.1.92](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.91...dashboard-v0.1.92) (2026-11-27)
 
 

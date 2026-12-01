@@ -751,8 +751,8 @@
     "sharedReadOnlyTooltip": "Shared providers can only be edited by their owner or an administrator.",
     "actionsAriaLabel": "Account actions",
     "toastProviderUpdateFailed": "Failed to update provider",
-    "discoveryAutoToggle": "Auto-discover hourly",
-    "discoveryAutoHint": "Every hour, add newly listed models except excluded patterns"
+    "discoveryAutoToggle": "Auto-discover",
+    "discoveryAutoHint": "Automatically add newly listed models except excluded patterns"
   },
   "quota": {
     "pageTitle": "Quota Management",

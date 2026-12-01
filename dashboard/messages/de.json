@@ -751,8 +751,8 @@
     "sharedReadOnlyTooltip": "Geteilte Provider können nur vom Eigentümer oder einem Administrator bearbeitet werden.",
     "actionsAriaLabel": "Kontoaktionen",
     "toastProviderUpdateFailed": "Anbieter konnte nicht aktualisiert werden",
-    "discoveryAutoToggle": "Stündlich automatisch entdecken",
-    "discoveryAutoHint": "Fügt stündlich neu gelistete Modelle hinzu, außer ausgeschlossene Muster"
+    "discoveryAutoToggle": "Automatisch entdecken",
+    "discoveryAutoHint": "Fügt automatisch neu gelistete Modelle hinzu, außer ausgeschlossene Muster"
   },
   "quota": {
     "pageTitle": "Kontingent-Verwaltung",

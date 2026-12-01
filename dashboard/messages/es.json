@@ -751,8 +751,8 @@
     "sharedReadOnlyTooltip": "Los proveedores compartidos solo pueden ser editados por su propietario o por un administrador.",
     "actionsAriaLabel": "Acciones de cuenta",
     "toastProviderUpdateFailed": "No se pudo actualizar el proveedor",
-    "discoveryAutoToggle": "Autodescubrir cada hora",
-    "discoveryAutoHint": "Cada hora añade los modelos nuevos, excepto los patrones excluidos"
+    "discoveryAutoToggle": "Autodescubrir",
+    "discoveryAutoHint": "Añade automáticamente los modelos nuevos, excepto los patrones excluidos"
   },
   "quota": {
     "pageTitle": "Gestión de Cuotas",

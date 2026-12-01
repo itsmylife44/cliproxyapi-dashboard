@@ -13,6 +13,7 @@ interface ModelMapping {
 interface ModelMappingsProps {
   models: ModelMapping[];
   saving: boolean;
+  disabled?: boolean;
   error: string;
   onAddModelMapping: () => void;
   onRemoveModelMapping: (index: number) => void;
@@ -22,20 +23,22 @@ interface ModelMappingsProps {
 export function ModelMappings({
   models,
   saving,
+  disabled = false,
   error,
   onAddModelMapping,
   onRemoveModelMapping,
   onUpdateModelMapping,
 }: ModelMappingsProps) {
   const t = useTranslations("providers");
+  const isDisabled = saving || disabled;
 
   return (
-    <div>
+    <div className={disabled ? "opacity-50" : undefined}>
       <div className="mb-2 flex items-center justify-between">
         <label htmlFor="models" className="text-sm font-semibold text-[var(--text-primary)]">
-          {t("modelMappingsLabel")} <span className="text-red-500">*</span>
+          {t("modelMappingsLabel")}{!disabled && <> <span className="text-red-500">*</span></>}
         </label>
-        <Button variant="ghost" onClick={onAddModelMapping} className="px-3 py-1.5 text-xs" disabled={saving}>
+        <Button variant="ghost" onClick={onAddModelMapping} className="px-3 py-1.5 text-xs" disabled={isDisabled}>
           {t("addModelButton")}
         </Button>
       </div>
@@ -48,7 +51,7 @@ export function ModelMappings({
               value={model.upstreamName}
               onChange={(val) => onUpdateModelMapping(idx, "upstreamName", val)}
               placeholder={t("modelUpstreamPlaceholder")}
-              disabled={saving}
+              disabled={isDisabled}
               className="flex-1"
             />
             <Input
@@ -57,19 +60,23 @@ export function ModelMappings({
               value={model.alias}
               onChange={(val) => onUpdateModelMapping(idx, "alias", val)}
               placeholder={t("modelAliasPlaceholder")}
-              disabled={saving}
+              disabled={isDisabled}
               className="flex-1"
             />
             {models.length > 1 && (
-              <Button variant="danger" onClick={() => onRemoveModelMapping(idx)} className="px-3 shrink-0" disabled={saving}>
+              <Button variant="danger" onClick={() => onRemoveModelMapping(idx)} className="px-3 shrink-0" disabled={isDisabled}>
                 ✕
               </Button>
             )}
           </div>
         ))}
       </div>
-      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
-      {!error && <p className="mt-1.5 text-xs text-[var(--text-muted)]">{t("modelMappingsHint")}</p>}
+      {error && !disabled && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
+      {(!error || disabled) && (
+        <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+          {disabled ? t("modelMappingsAutoDiscoverHint") : t("modelMappingsHint")}
+        </p>
+      )}
     </div>
   );
 }

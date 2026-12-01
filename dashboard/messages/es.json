@@ -715,6 +715,7 @@
     "modelUpstreamPlaceholder": "gpt-4",
     "modelAliasPlaceholder": "custom-gpt-4",
     "modelMappingsHint": "Mapea nombres de modelos de origen a alias",
+    "modelMappingsAutoDiscoverHint": "Gestionado automáticamente por el autodescubrimiento",
     "headersLabel": "Cabeceras (Opcional)",
     "addHeaderButton": "+ Añadir Cabecera",
     "headerKeyPlaceholder": "Nombre-Cabecera",

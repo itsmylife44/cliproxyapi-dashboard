@@ -15,6 +15,7 @@ import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
 import { effectiveProviderPrefix, hasPrefixConflict } from "@/lib/providers/model-prefix";
 import { CUSTOM_PROVIDER_VIEW_INCLUDE, toCustomProviderView } from "@/lib/providers/custom-provider-view";
+import { discoverModelsForProvider } from "@/lib/providers/model-auto-discovery";
 
 export async function GET() {
   const session = await verifySession();
@@ -104,6 +105,17 @@ export async function POST(request: NextRequest) {
       return Errors.conflict("Model prefix already used by another provider");
     }
 
+    const initialModels = validated.autoDiscoverModels === true
+      ? (await discoverModelsForProvider({
+          providerId: validated.providerId,
+          baseUrl: validated.baseUrl,
+          apiKey: validated.apiKey,
+          ownerUserId: session.userId,
+          currentModels: validated.models,
+          excludedPatterns: validated.excludedModels ?? [],
+        })) ?? validated.models
+      : validated.models;
+
     const provider = await prisma.customProvider.create({
       data: {
         userId: session.userId,
@@ -118,7 +130,7 @@ export async function POST(request: NextRequest) {
         isShared: validated.isShared === true,
         autoDiscoverModels: validated.autoDiscoverModels === true,
         models: {
-          create: validated.models.map(m => ({
+          create: initialModels.map(m => ({
             upstreamName: m.upstreamName,
             alias: m.alias
           }))
@@ -141,7 +153,7 @@ export async function POST(request: NextRequest) {
         providerId: provider.id,
         name: validated.name,
         baseUrl: validated.baseUrl,
-        modelCount: validated.models.length,
+        modelCount: initialModels.length,
       },
       ipAddress: extractIpAddress(request),
     });

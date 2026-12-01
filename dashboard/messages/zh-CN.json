@@ -715,6 +715,7 @@
     "modelUpstreamPlaceholder": "gpt-4",
     "modelAliasPlaceholder": "custom-gpt-4",
     "modelMappingsHint": "将上游模型名称映射为别名",
+    "modelMappingsAutoDiscoverHint": "由自动发现自动管理",
     "headersLabel": "请求头（可选）",
     "addHeaderButton": "+ 添加请求头",
     "headerKeyPlaceholder": "Header-Name",

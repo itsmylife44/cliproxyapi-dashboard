@@ -7,6 +7,32 @@ import { listProviderModels, reconcileDiscoveredModels } from "@/lib/providers/m
 
 export const MODEL_AUTO_DISCOVERY_INTERVAL_MS = 60 * 60_000;
 
+export interface DiscoveredModelMapping {
+  upstreamName: string;
+  alias: string;
+}
+
+export function modelMappingsEqual(a: DiscoveredModelMapping[], b: DiscoveredModelMapping[]): boolean {
+  return a.length === b.length && a.every((model, i) => model.upstreamName === b[i]?.upstreamName && model.alias === b[i]?.alias);
+}
+
+/** Fetches upstream models for a provider and reconciles them with current mappings; returns null on fetch failure. */
+export async function discoverModelsForProvider(params: {
+  providerId: string;
+  baseUrl: string;
+  apiKey?: string;
+  ownerUserId: string;
+  currentModels: DiscoveredModelMapping[];
+  excludedPatterns: string[];
+}): Promise<DiscoveredModelMapping[] | null> {
+  const listing = await listProviderModels(params.baseUrl, params.apiKey || undefined, params.ownerUserId);
+  if (!listing.ok) {
+    logger.warn({ providerId: params.providerId, reason: listing.reason }, "Model auto-discovery: fetch failed, mappings unchanged");
+    return null;
+  }
+  return reconcileDiscoveredModels(params.currentModels, listing.modelIds, params.excludedPatterns);
+}
+
 /** Hourly pass: refreshes model mappings of providers that opted into auto-discovery; a failed fetch changes nothing. */
 export async function runModelAutoDiscovery(): Promise<void> {
   const providers = await prisma.customProvider.findMany({
@@ -20,18 +46,18 @@ export async function runModelAutoDiscovery(): Promise<void> {
       logger.error({ providerId: provider.providerId }, "Model auto-discovery: failed to decrypt API key");
       continue;
     }
-    const listing = await listProviderModels(provider.baseUrl, apiKey || undefined, provider.userId);
-    if (!listing.ok) {
-      logger.warn({ providerId: provider.providerId, reason: listing.reason }, "Model auto-discovery: fetch failed, mappings unchanged");
-      continue;
-    }
 
     const excluded = provider.excludedModels.map((entry) => entry.pattern);
     const current = provider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias }));
-    const next = reconcileDiscoveredModels(current, listing.modelIds, excluded);
-    const unchanged = next.length === current.length &&
-      next.every((model, i) => model.upstreamName === current[i]?.upstreamName && model.alias === current[i]?.alias);
-    if (next.length === 0 || unchanged) continue;
+    const next = await discoverModelsForProvider({
+      providerId: provider.providerId,
+      baseUrl: provider.baseUrl,
+      apiKey,
+      ownerUserId: provider.userId,
+      currentModels: current,
+      excludedPatterns: excluded,
+    });
+    if (!next || next.length === 0 || modelMappingsEqual(next, current)) continue;
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.customProviderModel.deleteMany({ where: { customProviderId: provider.id } });

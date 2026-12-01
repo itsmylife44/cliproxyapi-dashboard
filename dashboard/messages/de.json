@@ -715,6 +715,7 @@
     "modelUpstreamPlaceholder": "gpt-4",
     "modelAliasPlaceholder": "custom-gpt-4",
     "modelMappingsHint": "Upstream-Modellnamen Aliasen zuordnen",
+    "modelMappingsAutoDiscoverHint": "Wird automatisch durch die automatische Modellerkennung verwaltet",
     "headersLabel": "Überschriften (Optional)",
     "addHeaderButton": "+ Überschrift hinzufügen",
     "headerKeyPlaceholder": "Header-Name",

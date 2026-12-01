@@ -55,7 +55,7 @@ export function ModelDiscovery({
         <Button
           variant="secondary"
           onClick={onFetchModels}
-          disabled={!canFetchModels || fetchingModels || saving}
+          disabled={!canFetchModels || fetchingModels || saving || autoDiscover}
           className="px-3 py-1.5 text-xs"
         >
           {fetchingModels ? (
@@ -70,7 +70,7 @@ export function ModelDiscovery({
         </Button>
         </div>
       </div>
-      {showFetchedModels && fetchedModels.length > 0 && (
+      {!autoDiscover && showFetchedModels && fetchedModels.length > 0 && (
         <div className="bg-[var(--surface-muted)] border border-[var(--surface-border)] rounded-lg p-3 mb-3">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
@@ -109,7 +109,9 @@ export function ModelDiscovery({
           </Button>
         </div>
       )}
-      <p className="text-xs text-[var(--text-muted)] mb-2">{t("discoveryManualHint")}</p>
+      <p className="text-xs text-[var(--text-muted)] mb-2">
+        {autoDiscover ? t("discoveryAutoHint") : t("discoveryManualHint")}
+      </p>
     </div>
   );
 }

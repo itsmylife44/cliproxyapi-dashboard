@@ -16,6 +16,7 @@ import { Errors, apiSuccess } from "@/lib/errors";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
 import { HttpUrlSchema } from "@/lib/validation/schemas";
+import { discoverModelsForProvider, modelMappingsEqual } from "@/lib/providers/model-auto-discovery";
 
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -40,7 +41,7 @@ const UpdateCustomProviderSchema = z.object({
   models: z.array(z.object({
     upstreamName: z.string().min(1),
     alias: z.string().min(1)
-  })).min(1, "At least one model mapping is required").optional(),
+  })).optional(),
   excludedModels: z.array(z.string()).optional(),
   isShared: z.boolean().optional(),
   isActive: z.boolean().optional(),
@@ -102,6 +103,15 @@ export async function PATCH(
 
     if (validated.isShared !== undefined && validated.isShared !== existingProvider.isShared && !isAdmin) {
       return Errors.forbidden();
+    }
+
+    const effectiveAutoDiscover = validated.autoDiscoverModels ?? existingProvider.autoDiscoverModels;
+    if (
+      !effectiveAutoDiscover &&
+      (validated.models !== undefined || validated.autoDiscoverModels === false) &&
+      (validated.models ?? existingProvider.models).length === 0
+    ) {
+      return Errors.validation("At least one model mapping is required");
     }
 
     // The prefix follows the provider OWNER's role, not the editor's: a
@@ -258,6 +268,38 @@ export async function PATCH(
       }
     }
 
+    let syncedProvider = provider;
+    if (
+      provider.autoDiscoverModels &&
+      provider.isActive &&
+      keyResolved &&
+      (validated.autoDiscoverModels !== undefined ||
+        validated.baseUrl !== undefined ||
+        validated.apiKey !== undefined ||
+        validated.excludedModels !== undefined ||
+        provider.models.length === 0)
+    ) {
+      const current = provider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias }));
+      const discovered = await discoverModelsForProvider({
+        providerId: provider.providerId,
+        baseUrl: provider.baseUrl,
+        apiKey: resolvedApiKey,
+        ownerUserId: provider.userId,
+        currentModels: current,
+        excludedPatterns: provider.excludedModels.map((entry) => entry.pattern),
+      });
+      if (discovered && discovered.length > 0 && !modelMappingsEqual(discovered, current)) {
+        syncedProvider = await prisma.$transaction(async (tx) => {
+          await tx.customProviderModel.deleteMany({ where: { customProviderId: id } });
+          return tx.customProvider.update({
+            where: { id },
+            data: { models: { create: discovered } },
+            include: { models: true, excludedModels: true },
+          });
+        });
+      }
+    }
+
     let syncStatus: "ok" | "failed" = "ok";
     let syncMessage: string | undefined;
 
@@ -266,15 +308,15 @@ export async function PATCH(
       syncMessage = "Backend sync failed - could not enable model prefix isolation";
     } else if (keyResolved) {
       const syncResult = await syncCustomProviderToProxy({
-        providerId: provider.providerId,
-        prefix: provider.prefix,
-        baseUrl: provider.baseUrl,
+        providerId: syncedProvider.providerId,
+        prefix: syncedProvider.prefix,
+        baseUrl: syncedProvider.baseUrl,
         apiKey: resolvedApiKey ?? "",
-        proxyUrl: provider.proxyUrl,
-        headers: provider.headers as Record<string, string> | null,
-        models: provider.models,
-        excludedModels: provider.excludedModels,
-        isActive: provider.isActive,
+        proxyUrl: syncedProvider.proxyUrl,
+        headers: syncedProvider.headers as Record<string, string> | null,
+        models: syncedProvider.models,
+        excludedModels: syncedProvider.excludedModels,
+        isActive: syncedProvider.isActive,
       }, "update", prefetchedConfig);
 
       syncStatus = syncResult.syncStatus;
@@ -288,10 +330,10 @@ export async function PATCH(
     logAuditAsync({
       userId: session.userId,
       action: AUDIT_ACTION.CUSTOM_PROVIDER_UPDATED,
-      target: provider.providerId,
+      target: syncedProvider.providerId,
       metadata: {
         providerId: id,
-        name: provider.name,
+        name: syncedProvider.name,
         updatedFields: Object.keys(validated),
         ownerUserId: existingProvider.userId,
         actedAsAdmin: !isOwner,
@@ -299,7 +341,7 @@ export async function PATCH(
       ipAddress: extractIpAddress(request),
     });
 
-    return apiSuccess({ provider, syncStatus, syncMessage });
+    return apiSuccess({ provider: syncedProvider, syncStatus, syncMessage });
 
   } catch (error) {
     if (error instanceof z.ZodError) {

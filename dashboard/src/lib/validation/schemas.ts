@@ -323,10 +323,13 @@ export const CreateCustomProviderSchema = z.object({
   models: z.array(z.object({
     upstreamName: z.string().min(1),
     alias: z.string().min(1)
-  })).min(1, "At least one model mapping is required"),
+  })).default([]),
   excludedModels: z.array(z.string()).optional(),
   isShared: z.boolean().optional(),
   autoDiscoverModels: z.boolean().optional()
+}).refine((data) => data.autoDiscoverModels === true || data.models.length > 0, {
+  message: "At least one model mapping is required",
+  path: ["models"],
 });
 
 // ============================================================================

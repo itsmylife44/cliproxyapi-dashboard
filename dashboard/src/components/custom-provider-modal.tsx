@@ -174,12 +174,21 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     }
   };
 
+  const handleAutoDiscoverChange = (enabled: boolean) => {
+    setAutoDiscoverModels(enabled);
+    if (enabled) {
+      setErrors(prev => prev.models ? { ...prev, models: "" } : prev);
+      setShowFetchedModels(false);
+      setFetchedModels([]);
+    }
+  };
+
   const validate = () => {
     const newErrors = {
       name: name.length === 0 ? t("validationNameRequired") : name.length > 100 ? t("validationNameMaxLength") : "",
       providerId: !/^[a-z0-9-]+$/.test(providerId) ? t("validationProviderIdInvalid") : "",
       baseUrl: !isValidBaseUrl(baseUrl) ? t("validationBaseUrlInvalid") : "",
-      models: models.filter(m => m.upstreamName && m.alias).length === 0 ? t("validationModelsRequired") : ""
+      models: !autoDiscoverModels && models.filter(m => m.upstreamName && m.alias).length === 0 ? t("validationModelsRequired") : ""
     };
 
     setErrors(newErrors);
@@ -205,7 +214,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       prefix: prefix || undefined,
       proxyUrl: proxyUrl || undefined,
       headers: Object.keys(headersObj).length > 0 ? headersObj : undefined,
-      models: validModels,
+      ...(autoDiscoverModels ? (isEdit ? {} : { models: [] }) : { models: validModels }),
       excludedModels: excludedModels.filter(e => e.trim()),
       groupId: groupId || null,
       autoDiscoverModels,
@@ -418,7 +427,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
             showFetchedModels={showFetchedModels}
             onFetchModels={fetchModelsHandler}
             autoDiscover={autoDiscoverModels}
-            onAutoDiscoverChange={setAutoDiscoverModels}
+            onAutoDiscoverChange={handleAutoDiscoverChange}
             onToggleFetchedModel={toggleFetchedModel}
             onToggleAllFetchedModels={toggleAllFetchedModels}
             onAddSelectedModels={addSelectedModels}
@@ -427,6 +436,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
           <ModelMappings
             models={models}
             saving={saving}
+            disabled={autoDiscoverModels}
             error={errors.models}
             onAddModelMapping={addModelMapping}
             onRemoveModelMapping={removeModelMapping}

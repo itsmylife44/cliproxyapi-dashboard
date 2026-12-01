@@ -114,6 +114,74 @@ export async function PATCH(
       return Errors.validation("At least one model mapping is required");
     }
 
+    // Resolve the API key before mutating Postgres so DB state and CLIProxyAPI
+    // cannot drift if a keyed provider has no recoverable key.
+    let resolvedApiKey: string | undefined = validated.apiKey;
+    let keyResolved = resolvedApiKey !== undefined;
+    let recoveredEncryptedKey: string | undefined;
+    let prefetchedConfig: ManagementProviderEntry[] | undefined;
+
+    if (!keyResolved) {
+      if (existingProvider.apiKeyEncrypted) {
+        const decrypted = decryptProviderKey(existingProvider.apiKeyEncrypted);
+        if (decrypted !== null) {
+          resolvedApiKey = decrypted;
+          keyResolved = true;
+        } else {
+          logger.error({ providerId: existingProvider.providerId }, "Failed to decrypt stored API key");
+        }
+      } else if (existingProvider.apiKeyHash === null) {
+        // Provider was intentionally created without an API key (e.g. Ollama).
+        resolvedApiKey = "";
+        keyResolved = true;
+      }
+
+      if (!keyResolved) {
+        const managementUrl = getManagementUrl();
+        const secretKey = env.MANAGEMENT_API_KEY;
+
+        if (secretKey) {
+          try {
+            const getRes = await fetchWithTimeout(`${managementUrl}/openai-compatibility`, {
+              headers: { "Authorization": `Bearer ${secretKey}` }
+            });
+
+            if (getRes.ok) {
+              const configData = (await getRes.json()) as Record<string, unknown>;
+              const openAiCompatibility = configData["openai-compatibility"];
+              const currentList: ManagementProviderEntry[] = Array.isArray(openAiCompatibility)
+                ? openAiCompatibility.filter(isManagementProviderEntry)
+                : [];
+
+              prefetchedConfig = currentList;
+
+              const currentEntry = currentList.find((entry) => entry.name === existingProvider.providerId);
+              const apiKeyEntries = currentEntry?.["api-key-entries"];
+              if (Array.isArray(apiKeyEntries) && apiKeyEntries.length > 0) {
+                const firstEntry = apiKeyEntries[0];
+                if (firstEntry && typeof firstEntry["api-key"] === "string") {
+                  resolvedApiKey = firstEntry["api-key"];
+                  keyResolved = true;
+                  if (resolvedApiKey) {
+                    recoveredEncryptedKey = encryptProviderKey(resolvedApiKey) ?? undefined;
+                  }
+                }
+              }
+            } else {
+              await getRes.body?.cancel();
+            }
+          } catch (err) {
+            logger.error({ err }, "Failed to retrieve existing API key from live proxy");
+          }
+        }
+      }
+    }
+
+    const effectiveIsActive = validated.isActive ?? existingProvider.isActive;
+    if (effectiveIsActive && !keyResolved) {
+      return Errors.validation("API key could not be retrieved; please re-enter the API key");
+    }
+
     // The prefix follows the provider OWNER's role, not the editor's: a
     // non-admin's provider stays namespaced even when an admin edits it.
     const ownerIsAdmin = isOwner ? isAdmin : await isUserAdmin(existingProvider.userId);
@@ -186,6 +254,8 @@ export async function PATCH(
           ...(validated.apiKey ? {
             apiKeyHash: hashProviderKey(validated.apiKey),
             apiKeyEncrypted: encryptProviderKey(validated.apiKey) ?? undefined,
+          } : recoveredEncryptedKey ? {
+            apiKeyEncrypted: recoveredEncryptedKey,
           } : {}),
           prefix,
           proxyUrl: validated.proxyUrl,
@@ -210,63 +280,6 @@ export async function PATCH(
         }
       });
     });
-
-    let resolvedApiKey: string | undefined = validated.apiKey;
-    let keyResolved = resolvedApiKey !== undefined;
-    let prefetchedConfig: ManagementProviderEntry[] | undefined;
-
-    if (!keyResolved) {
-      if (provider.apiKeyEncrypted) {
-        const decrypted = decryptProviderKey(provider.apiKeyEncrypted);
-        if (decrypted !== null) {
-          resolvedApiKey = decrypted;
-          keyResolved = true;
-        } else {
-          logger.error({ providerId: provider.providerId }, "Failed to decrypt stored API key");
-        }
-      } else if (provider.apiKeyHash === null) {
-        // Provider was intentionally created without an API key (e.g. Ollama).
-        resolvedApiKey = "";
-        keyResolved = true;
-      }
-
-      if (!keyResolved) {
-        const managementUrl = getManagementUrl();
-        const secretKey = env.MANAGEMENT_API_KEY;
-
-        if (secretKey) {
-          try {
-            const getRes = await fetchWithTimeout(`${managementUrl}/openai-compatibility`, {
-              headers: { "Authorization": `Bearer ${secretKey}` }
-            });
-
-            if (getRes.ok) {
-              const configData = (await getRes.json()) as Record<string, unknown>;
-              const openAiCompatibility = configData["openai-compatibility"];
-              const currentList: ManagementProviderEntry[] = Array.isArray(openAiCompatibility)
-                ? openAiCompatibility.filter(isManagementProviderEntry)
-                : [];
-
-              prefetchedConfig = currentList;
-
-              const currentEntry = currentList.find((entry) => entry.name === provider.providerId);
-              const apiKeyEntries = currentEntry?.["api-key-entries"];
-              if (Array.isArray(apiKeyEntries) && apiKeyEntries.length > 0) {
-                const firstEntry = apiKeyEntries[0];
-                if (firstEntry && typeof firstEntry["api-key"] === "string") {
-                  resolvedApiKey = firstEntry["api-key"];
-                  keyResolved = true;
-                }
-              }
-            } else {
-              await getRes.body?.cancel();
-            }
-          } catch (err) {
-            logger.error({ err }, "Failed to retrieve existing API key from live proxy");
-          }
-        }
-      }
-    }
 
     let syncedProvider = provider;
     if (
@@ -306,7 +319,7 @@ export async function PATCH(
     if (!ownerIsAdmin && !(await ensureForceModelPrefix())) {
       syncStatus = "failed";
       syncMessage = "Backend sync failed - could not enable model prefix isolation";
-    } else if (keyResolved) {
+    } else if (keyResolved || !syncedProvider.isActive) {
       const syncResult = await syncCustomProviderToProxy({
         providerId: syncedProvider.providerId,
         prefix: syncedProvider.prefix,
@@ -321,10 +334,6 @@ export async function PATCH(
 
       syncStatus = syncResult.syncStatus;
       syncMessage = syncResult.syncMessage;
-    } else {
-      syncStatus = "failed";
-      syncMessage = "Backend sync failed - could not retrieve API key for update";
-      logger.error("Failed to sync updated custom provider: no API key available");
     }
 
     logAuditAsync({

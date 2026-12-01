@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn() } }));
-vi.mock("@/lib/security/provider-url-policy", () => ({ getProviderUrlPolicy: vi.fn() }));
+vi.mock("@/lib/auth/admin", () => ({ isUserAdmin: vi.fn() }));
 
 const { reconcileDiscoveredModels } = await import("@/lib/providers/model-discovery");
 

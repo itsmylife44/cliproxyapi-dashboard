@@ -1,8 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { decryptProviderKey } from "@/lib/providers/encrypt";
-import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { pushStoredProviders, resolveStoredProviderKey, type StoredProvider } from "@/lib/providers/resync";
 import { listProviderModels, reconcileDiscoveredModels } from "@/lib/providers/model-discovery";
 
 export const MODEL_AUTO_DISCOVERY_INTERVAL_MS = 60 * 60_000;
@@ -33,54 +32,44 @@ export async function discoverModelsForProvider(params: {
   return reconcileDiscoveredModels(params.currentModels, listing.modelIds, params.excludedPatterns);
 }
 
-/** Hourly pass: refreshes model mappings of providers that opted into auto-discovery; a failed fetch changes nothing. */
+/**
+ * Hourly pass: refreshes model mappings of providers that opted into auto-discovery; a failed
+ * fetch changes nothing. Changed providers go to CLIProxyAPI through the same checks as resync.
+ */
 export async function runModelAutoDiscovery(): Promise<void> {
   const providers = await prisma.customProvider.findMany({
     where: { autoDiscoverModels: true, isActive: true },
     include: { models: true, excludedModels: true },
   });
 
+  const changed: StoredProvider[] = [];
   for (const provider of providers) {
-    const apiKey = provider.apiKeyEncrypted ? decryptProviderKey(provider.apiKeyEncrypted) : "";
-    if (apiKey === null) {
-      logger.error({ providerId: provider.providerId }, "Model auto-discovery: failed to decrypt API key");
-      continue;
-    }
+    const key = resolveStoredProviderKey(provider);
+    if (!key.ok) continue;
 
-    const excluded = provider.excludedModels.map((entry) => entry.pattern);
     const current = provider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias }));
     const next = await discoverModelsForProvider({
       providerId: provider.providerId,
       baseUrl: provider.baseUrl,
-      apiKey,
+      apiKey: key.apiKey,
       ownerUserId: provider.userId,
       currentModels: current,
-      excludedPatterns: excluded,
+      excludedPatterns: provider.excludedModels.map((entry) => entry.pattern),
     });
     if (!next || next.length === 0 || modelMappingsEqual(next, current)) continue;
 
-    const updated = await prisma.$transaction(async (tx) => {
+    changed.push(await prisma.$transaction(async (tx) => {
       await tx.customProviderModel.deleteMany({ where: { customProviderId: provider.id } });
       return tx.customProvider.update({
         where: { id: provider.id },
         data: { models: { create: next } },
         include: { models: true, excludedModels: true },
       });
-    });
+    }));
+    logger.info({ providerId: provider.providerId, before: current.length, after: next.length }, "Model auto-discovery: mappings updated");
+  }
 
-    const sync = await syncCustomProviderToProxy({
-      providerId: updated.providerId,
-      prefix: updated.prefix,
-      baseUrl: updated.baseUrl,
-      apiKey,
-      proxyUrl: updated.proxyUrl,
-      headers: updated.headers as Record<string, string> | null,
-      models: updated.models,
-      excludedModels: updated.excludedModels,
-    }, "update");
-    logger.info(
-      { providerId: provider.providerId, before: current.length, after: next.length, syncStatus: sync.syncStatus },
-      "Model auto-discovery: mappings updated",
-    );
+  for (const result of await pushStoredProviders(changed)) {
+    if (result.status !== "ok") logger.warn(result, "Model auto-discovery: provider not synced");
   }
 }

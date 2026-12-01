@@ -198,7 +198,13 @@ export function OAuthCredentialList({
                     enabled={account.status !== "disabled"}
                     onToggle={() => onToggle(account.id, account.status === "disabled")}
                     disabled={!canManage || togglingAccountId === account.id}
-                    title={account.status === "disabled" ? t("accountDisabledTooltip") : t("tokenValidTooltip")}
+                    title={
+                      account.status === "disabled"
+                        ? t("accountDisabledTooltip")
+                        : account.status === "active" && !account.unavailable
+                          ? t("tokenValidTooltip")
+                          : undefined
+                    }
                     enabledLabel={t("statusActive")}
                     disabledLabel={t("statusDisabled")}
                   />

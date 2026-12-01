@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { decryptProviderKey } from "@/lib/providers/encrypt";
 import {
   ensureForceModelPrefix,
@@ -18,13 +19,33 @@ export interface ResyncResult {
   reason?: string;
 }
 
-export async function resyncCustomProviders(userId?: string): Promise<ResyncResult[]> {
-  const providers = await prisma.customProvider.findMany({
-    where: userId ? { userId } : undefined,
-    include: { models: true, excludedModels: true },
-    orderBy: { sortOrder: "asc" },
-  });
+export type StoredProvider = Prisma.CustomProviderGetPayload<{ include: { models: true; excludedModels: true } }>;
 
+/**
+ * The API key CLIProxyAPI gets for a stored provider. Keyless providers (e.g. local
+ * Ollama, apiKeyHash null by design) get "", so the payload shape stays stable.
+ * Rows hashed before encryption landed have no recoverable key: the operator must
+ * re-enter it once, and until then the row is skipped.
+ */
+export function resolveStoredProviderKey(
+  provider: Pick<StoredProvider, "providerId" | "apiKeyHash" | "apiKeyEncrypted">
+): { ok: true; apiKey: string } | { ok: false; status: "skipped" | "failed"; reason: string } {
+  if (provider.apiKeyHash === null) return { ok: true, apiKey: "" };
+  if (!provider.apiKeyEncrypted) return { ok: false, status: "skipped", reason: "no_encrypted_key" };
+  const decrypted = decryptProviderKey(provider.apiKeyEncrypted);
+  if (!decrypted) {
+    logger.error({ providerId: provider.providerId }, "Failed to decrypt custom provider API key");
+    return { ok: false, status: "failed", reason: "decrypt_failed" };
+  }
+  return { ok: true, apiKey: decrypted };
+}
+
+/**
+ * Pushes stored providers to CLIProxyAPI under their owner's current role: unsafe URLs
+ * are evicted, non-admin providers are prefix-isolated, unrecoverable keys are skipped.
+ * Every path that writes a stored provider to the proxy goes through here.
+ */
+export async function pushStoredProviders(providers: StoredProvider[]): Promise<ResyncResult[]> {
   if (providers.length === 0) return [];
 
   const results: ResyncResult[] = [];
@@ -44,7 +65,7 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
     if (urlError) {
       logger.warn(
         { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError },
-        "Resync: skipping custom provider with unsafe URL"
+        "Skipping custom provider with unsafe URL"
       );
       unsafeProviderIds.push(provider.providerId);
       results.push({ providerId: provider.providerId, name: provider.name, status: "skipped", reason: "unsafe_url" });
@@ -72,32 +93,14 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
       }
       if (provider.prefix !== prefix) {
         await prisma.customProvider.update({ where: { id: provider.id }, data: { prefix } });
-        logger.info({ providerId: provider.providerId, prefix }, "Resync: applied forced model prefix to non-admin provider");
+        logger.info({ providerId: provider.providerId, prefix }, "Applied forced model prefix to non-admin provider");
       }
     }
 
-    // Keyless providers (e.g. local Ollama): apiKeyHash is null by design.
-    // Sync them with an empty key — Management API payload shape stays stable
-    // and downstream consumers see a consistent "api-key-entries": [{ "api-key": "" }].
-    // See PATCH /api/custom-providers/[id] for the matching read-path logic.
-    const isKeyless = provider.apiKeyHash === null;
-    let apiKey = "";
-
-    if (!isKeyless) {
-      if (!provider.apiKeyEncrypted) {
-        // Legacy row: hash was stored before encryption landed. Operator must
-        // re-enter the key once so we can encrypt it; skip for now.
-        results.push({ providerId: provider.providerId, name: provider.name, status: "skipped", reason: "no_encrypted_key" });
-        continue;
-      }
-
-      const decrypted = decryptProviderKey(provider.apiKeyEncrypted);
-      if (!decrypted) {
-        results.push({ providerId: provider.providerId, name: provider.name, status: "failed", reason: "decrypt_failed" });
-        logger.error({ providerId: provider.providerId }, "Resync: failed to decrypt API key");
-        continue;
-      }
-      apiKey = decrypted;
+    const key = resolveStoredProviderKey(provider);
+    if (!key.ok) {
+      results.push({ providerId: provider.providerId, name: provider.name, status: key.status, reason: key.reason });
+      continue;
     }
 
     try {
@@ -105,7 +108,7 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
         providerId: provider.providerId,
         prefix,
         baseUrl: provider.baseUrl,
-        apiKey,
+        apiKey: key.apiKey,
         proxyUrl: provider.proxyUrl,
         headers: provider.headers as Record<string, string> | null,
         models: provider.models,
@@ -115,7 +118,7 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
 
       results.push({ providerId: provider.providerId, name: provider.name, status: syncStatus, reason: syncMessage });
     } catch (err) {
-      logger.error({ err, providerId: provider.providerId }, "Resync: sync threw");
+      logger.error({ err, providerId: provider.providerId }, "Custom provider sync threw");
       results.push({ providerId: provider.providerId, name: provider.name, status: "failed", reason: "sync_threw" });
     }
   }
@@ -123,11 +126,22 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
   if (unsafeProviderIds.length > 0) {
     const removal = await removeCustomProvidersFromProxy(unsafeProviderIds);
     if (removal.syncStatus !== "ok") {
-      logger.error({ providerIds: unsafeProviderIds }, "Resync: failed to evict unsafe providers from CLIProxyAPI");
+      logger.error({ providerIds: unsafeProviderIds }, "Failed to evict unsafe providers from CLIProxyAPI");
     }
   }
 
   invalidateProviderSetCaches();
+  return results;
+}
+
+export async function resyncCustomProviders(userId?: string): Promise<ResyncResult[]> {
+  const providers = await prisma.customProvider.findMany({
+    where: userId ? { userId } : undefined,
+    include: { models: true, excludedModels: true },
+    orderBy: { sortOrder: "asc" },
+  });
+
+  const results = await pushStoredProviders(providers);
 
   const synced = results.filter(r => r.status === "ok").length;
   const skipped = results.filter(r => r.status === "skipped").length;

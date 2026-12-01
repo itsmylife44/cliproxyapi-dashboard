@@ -18,6 +18,17 @@ import { NextRequest } from "next/server";
 import { GET } from "@/app/api/quota/route";
 import { CACHE_TTL, quotaAccountCache, quotaCache } from "@/lib/cache";
 
+/** Each quota refresh lists auth files once; other management calls get an empty list. */
+function managementFetch(authFiles: () => Promise<Response>) {
+  return vi.fn((input: RequestInfo | URL) =>
+    String(input).endsWith("/auth-files") ? authFiles() : Promise.resolve(Response.json({}))
+  );
+}
+
+function authFileRefreshes(fetcher: ReturnType<typeof managementFetch>) {
+  return fetcher.mock.calls.filter(([input]) => String(input).endsWith("/auth-files")).length;
+}
+
 describe("quota background refresh", () => {
   beforeEach(() => {
     quotaCache.invalidateAll();
@@ -38,7 +49,7 @@ describe("quota background refresh", () => {
 
     let release!: (response: Response) => void;
     const provider = new Promise<Response>((resolve) => { release = resolve; });
-    const fetcher = vi.fn(() => provider);
+    const fetcher = managementFetch(() => provider);
     vi.stubGlobal("fetch", fetcher);
 
     const responses = await Promise.all([
@@ -46,14 +57,14 @@ describe("quota background refresh", () => {
       GET(new NextRequest("http://dashboard.test/api/quota")),
     ]);
     for (const response of responses) expect(await response.json()).toEqual(previous);
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(authFileRefreshes(fetcher)).toBe(1);
 
     release(Response.json({ files: [] }));
     await Promise.all(background);
     const updated = await (await GET(new NextRequest("http://dashboard.test/api/quota"))).json();
     expect(updated.accounts).toEqual([]);
     expect(Date.parse(updated.generatedAt)).toBeGreaterThan(Date.parse(previous.generatedAt));
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(authFileRefreshes(fetcher)).toBe(1);
   });
 
   it("does not serve stale quota:previous to internal alert-check calls", async () => {
@@ -62,7 +73,7 @@ describe("quota background refresh", () => {
     quotaCache.set("quota:previous", previous, CACHE_TTL.QUOTA_PREVIOUS);
     vi.setSystemTime(Date.now() + CACHE_TTL.QUOTA + 1);
 
-    const fetcher = vi.fn(async () => Response.json({ files: [] }));
+    const fetcher = managementFetch(async () => Response.json({ files: [] }));
     vi.stubGlobal("fetch", fetcher);
 
     const response = await GET(
@@ -71,7 +82,7 @@ describe("quota background refresh", () => {
       })
     );
     const body = await response.json();
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(authFileRefreshes(fetcher)).toBe(1);
     expect(Date.parse(body.generatedAt)).toBeGreaterThan(Date.parse(previous.generatedAt));
   });
 
@@ -81,16 +92,14 @@ describe("quota background refresh", () => {
     const nonBustPromise = new Promise<Response>((resolve) => { releaseNonBust = resolve; });
     const bustPromise = new Promise<Response>((resolve) => { releaseBust = resolve; });
 
-    const fetcher = vi
-      .fn()
-      .mockReturnValueOnce(nonBustPromise)
-      .mockReturnValueOnce(bustPromise);
+    const pending = [nonBustPromise, bustPromise];
+    const fetcher = managementFetch(() => pending.shift()!);
     vi.stubGlobal("fetch", fetcher);
 
     const nonBustReq = GET(new NextRequest("http://dashboard.test/api/quota"));
     const bustReq = GET(new NextRequest("http://dashboard.test/api/quota?bust=1"));
     await vi.waitFor(() => {
-      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(authFileRefreshes(fetcher)).toBe(2);
     });
 
     releaseBust(Response.json({ files: [] }));

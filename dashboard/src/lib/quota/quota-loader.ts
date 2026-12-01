@@ -1,6 +1,7 @@
 import { getManagementUrl } from "@/lib/management-url";
 import { logger } from "@/lib/logger";
 import { quotaCache, quotaAccountCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
+import { processSingleton } from "@/lib/process-singleton";
 import { z } from "zod";
 import type { QuotaAccount, QuotaResponse } from "@/lib/model-first-monitoring";
 import { customProviderUpstream, readQuota, type QuotaCredential } from "./providers/readers";
@@ -154,10 +155,10 @@ async function fetchFreshQuota(bust: boolean): Promise<{ ok: true; data: QuotaRe
 
 type QuotaLoadResult = { ok: true; data: QuotaResponse } | { ok: false; status: number; error: string };
 
-const inflightQuotaRefresh: Record<"normal" | "bust", Promise<QuotaLoadResult> | null> = {
-  normal: null,
-  bust: null,
-};
+const inflightQuotaRefresh = processSingleton(
+  "quota-refresh-inflight",
+  (): Record<"normal" | "bust", Promise<QuotaLoadResult> | null> => ({ normal: null, bust: null })
+);
 
 export function refreshQuotaData(bust = false): Promise<QuotaLoadResult> {
   const key = bust ? "bust" : "normal";

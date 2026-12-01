@@ -14,6 +14,7 @@ import { logger } from "@/lib/logger";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
 import { effectiveProviderPrefix, hasPrefixConflict } from "@/lib/providers/model-prefix";
+import { CUSTOM_PROVIDER_VIEW_INCLUDE, toCustomProviderView } from "@/lib/providers/custom-provider-view";
 
 export async function GET() {
   const session = await verifySession();
@@ -30,47 +31,11 @@ export async function GET() {
           { isShared: true }
         ]
       },
-      include: {
-        models: true,
-        excludedModels: true,
-        user: { select: { id: true, username: true } }
-      },
+      include: CUSTOM_PROVIDER_VIEW_INCLUDE,
       orderBy: { sortOrder: "asc" }
     });
 
-    return NextResponse.json({
-      providers: providers.map(p => {
-        const isOwn = p.userId === session.userId;
-        const canSeeSecrets = isOwn || isAdmin;
-        const rawHeaders = (p.headers ?? {}) as Record<string, string>;
-        return {
-          id: p.id,
-          name: p.name,
-          providerId: p.providerId,
-          baseUrl: p.baseUrl,
-          prefix: p.prefix,
-          proxyUrl: p.proxyUrl,
-          groupId: p.groupId,
-          sortOrder: p.sortOrder,
-          // Redact headers for non-owner non-admin viewers — they can contain
-          // Authorization tokens and other secrets. Admins keep visibility so
-          // they can meaningfully edit a shared provider they don't own.
-          headers: canSeeSecrets ? p.headers : {},
-          hasHeaders: Object.keys(rawHeaders).length > 0,
-          models: p.models,
-          excludedModels: p.excludedModels,
-          hasEncryptedKey: p.apiKeyEncrypted !== null,
-          isShared: p.isShared,
-          isActive: p.isActive,
-          autoDiscoverModels: p.autoDiscoverModels,
-          isOwn,
-          ownerId: p.user.id,
-          ownerUsername: p.user.username,
-          createdAt: p.createdAt,
-          updatedAt: p.updatedAt,
-        };
-      })
-    });
+    return NextResponse.json({ providers: providers.map(p => toCustomProviderView(p, session.userId, isAdmin)) });
   } catch (error) {
     return Errors.internal("GET /api/custom-providers error", error);
   }

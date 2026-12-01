@@ -25,6 +25,8 @@ export interface SyncProviderData {
   headers?: Record<string, string> | null;
   models: Array<{ upstreamName: string; alias: string }>;
   excludedModels: Array<{ pattern: string }>;
+  /** false keeps the provider stored but out of CLIProxyAPI. */
+  isActive?: boolean;
 }
 
 export interface SyncResult {
@@ -105,21 +107,18 @@ export async function syncCustomProviderToProxy(
       ...(providerData.headers ? { headers: providerData.headers } : {})
     };
 
+    const others = currentList.filter((entry) => entry.name !== providerData.providerId);
     let newList: unknown[];
-    if (operation === "create") {
+    if (providerData.isActive === false) {
+      newList = others;
+    } else if (operation === "create") {
       newList = [...currentList, newEntry];
     } else {
-      // Update: replace existing entry, or append if not found (e.g. after proxy restart)
-      const existingIndex = currentList.findIndex(
-        (entry) => entry.name === providerData.providerId
-      );
-      if (existingIndex >= 0) {
-        newList = currentList.map((entry) =>
-          entry.name === providerData.providerId ? newEntry : entry
-        );
-      } else {
-        newList = [...currentList, newEntry];
-      }
+      // Update: replace existing entry in place, or append if not found (e.g. after proxy restart)
+      const existingIndex = currentList.findIndex((entry) => entry.name === providerData.providerId);
+      newList = existingIndex >= 0
+        ? currentList.map((entry, i) => (i === existingIndex ? newEntry : entry))
+        : [...others, newEntry];
     }
 
     logger.info({ operation, providerId: providerData.providerId, entryCount: newList.length }, "Syncing provider to CLIProxyAPI");

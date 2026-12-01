@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { HelpTooltip } from "@/components/ui/tooltip";
+import { StatusToggle } from "@/components/ui/status-toggle";
 import { useTranslations } from "next-intl";
 import { API_ENDPOINTS } from "@/lib/api-endpoints";
 import { formatUSD } from "@/lib/model-pricing";
@@ -487,22 +488,14 @@ export default function ApiKeysPage() {
                   {apiKey.lastUsedAt ? new Date(apiKey.lastUsedAt).toLocaleDateString() : t('neverUsed')}
                 </span>
                 <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={apiKey.isActive}
-                    onClick={() => void handleToggleKeyActive(apiKey)}
+                  <StatusToggle
+                    enabled={apiKey.isActive}
+                    onToggle={() => void handleToggleKeyActive(apiKey)}
                     disabled={togglingIds.has(apiKey.id)}
-                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${
-                      apiKey.isActive
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                        : "border-[var(--surface-border)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-                    }`}
+                    enabledLabel={t("keyEnabled")}
+                    disabledLabel={t("keyDisabled")}
                     data-testid={`api-key-toggle-trigger-${apiKey.id}`}
-                  >
-                    <span className={`size-2 rounded-full ${apiKey.isActive ? "bg-emerald-500" : "bg-[var(--text-muted)]"}`} />
-                    {apiKey.isActive ? t("keyEnabled") : t("keyDisabled")}
-                  </button>
+                  />
                 </div>
               </div>
             );
@@ -657,21 +650,13 @@ export default function ApiKeysPage() {
                     <div className="text-xs font-semibold text-[var(--text-secondary)]">{t("keyStatusLabel")}</div>
                     <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t("keyStatusHint")}</p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={editIsActive}
-                    onClick={() => setEditIsActive((prev) => !prev)}
+                  <StatusToggle
+                    enabled={editIsActive}
+                    onToggle={() => setEditIsActive((prev) => !prev)}
                     disabled={savingEdit}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      editIsActive
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        : "border-[var(--surface-border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
-                    }`}
-                  >
-                    <span className={`size-2 rounded-full ${editIsActive ? "bg-emerald-500" : "bg-[var(--text-muted)]"}`} />
-                    {editIsActive ? t("keyEnabled") : t("keyDisabled")}
-                  </button>
+                    enabledLabel={t("keyEnabled")}
+                    disabledLabel={t("keyDisabled")}
+                  />
                 </div>
 
                 <div>

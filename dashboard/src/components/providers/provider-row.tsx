@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ChevronIcon } from "@/components/ui/icons";
+import { StatusToggle } from "@/components/ui/status-toggle";
 import type { CustomProvider } from "@/components/providers/custom-provider-section";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -12,6 +13,7 @@ interface ProviderRowProps {
   isLast: boolean;
   index: number;
   onEdit: (provider: CustomProvider) => void;
+  onToggleActive: (provider: CustomProvider) => void;
   onDelete: (providerId: string) => void;
   onMoveUp: (providerId: string, groupId: string | null, index: number) => void;
   onMoveDown: (providerId: string, groupId: string | null, index: number) => void;
@@ -23,6 +25,7 @@ export function ProviderRow({
   isLast,
   index,
   onEdit,
+  onToggleActive,
   onDelete,
   onMoveUp,
   onMoveDown,
@@ -37,6 +40,13 @@ export function ProviderRow({
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <p className="truncate text-sm font-medium text-[var(--text-primary)]">{provider.name}</p>
+          <StatusToggle
+            enabled={provider.isActive}
+            onToggle={() => onToggleActive(provider)}
+            disabled={!canMutate}
+            enabledLabel={t("statusActive")}
+            disabledLabel={t("statusDisabled")}
+          />
           {!provider.hasEncryptedKey && (
             <span
               title={t("resaveBadgeTitle")}

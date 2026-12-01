@@ -110,6 +110,7 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
         headers: provider.headers as Record<string, string> | null,
         models: provider.models,
         excludedModels: provider.excludedModels,
+        isActive: provider.isActive,
       }, "update");
 
       results.push({ providerId: provider.providerId, name: provider.name, status: syncStatus, reason: syncMessage });

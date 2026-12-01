@@ -1,0 +1,1 @@
+ALTER TABLE "custom_providers" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { OwnerBadge, type CurrentUserLike } from "@/components/providers/api-key-section";
+import { StatusToggle } from "@/components/ui/status-toggle";
 
 interface OAuthAccountWithOwnership {
   id: string;
@@ -53,15 +54,6 @@ function OAuthStatusBadge({
   const t = useTranslations("providers");
   const message = parseStatusMessage(statusMessage);
 
-  if (status === "active" && !unavailable) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400" title={t("tokenValidTooltip")}>
-        <span className="size-1.5 rounded-full bg-emerald-500" />
-        {t("statusActive")}
-      </span>
-    );
-  }
-
   if (status === "error" || unavailable) {
     return (
       <span
@@ -72,15 +64,6 @@ function OAuthStatusBadge({
         {message
           ? message.length > 36 ? `${message.slice(0, 36)}…` : message
           : t("statusError")}
-      </span>
-    );
-  }
-
-  if (status === "disabled") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]" title={t("accountDisabledTooltip")}>
-        <span className="size-1.5 rounded-full bg-[var(--text-muted)]" />
-        {t("statusDisabled")}
       </span>
     );
   }
@@ -211,6 +194,14 @@ export function OAuthCredentialList({
                   {currentUser && (
                     <OwnerBadge ownerUsername={account.ownerUsername} isOwn={account.isOwn} />
                   )}
+                  <StatusToggle
+                    enabled={account.status !== "disabled"}
+                    onToggle={() => onToggle(account.id, account.status === "disabled")}
+                    disabled={!canManage || togglingAccountId === account.id}
+                    title={account.status === "disabled" ? t("accountDisabledTooltip") : t("tokenValidTooltip")}
+                    enabledLabel={t("statusActive")}
+                    disabledLabel={t("statusDisabled")}
+                  />
                   <OAuthStatusBadge
                     status={account.status}
                     statusMessage={account.statusMessage}
@@ -247,21 +238,6 @@ export function OAuthCredentialList({
                             {claimingAccountName === account.accountName ? "..." : t("claimButton")}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          disabled={togglingAccountId === account.id}
-                          onClick={() => {
-                            setOpenMenuId(null);
-                            onToggle(account.id, account.status === "disabled");
-                          }}
-                          className="flex w-full cursor-pointer items-center px-3 py-1.5 text-left text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
-                        >
-                          {togglingAccountId === account.id
-                            ? "..."
-                            : account.status === "disabled"
-                              ? t("enableButton")
-                              : t("disableButton")}
-                        </button>
                         <button
                           type="button"
                           onClick={() => {

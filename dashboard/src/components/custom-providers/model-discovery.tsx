@@ -15,6 +15,8 @@ interface ModelDiscoveryProps {
   fetchedModels: FetchedModel[];
   showFetchedModels: boolean;
   onFetchModels: () => void;
+  autoDiscover: boolean;
+  onAutoDiscoverChange: (enabled: boolean) => void;
   onToggleFetchedModel: (id: string) => void;
   onToggleAllFetchedModels: () => void;
   onAddSelectedModels: () => void;
@@ -27,6 +29,8 @@ export function ModelDiscovery({
   fetchedModels,
   showFetchedModels,
   onFetchModels,
+  autoDiscover,
+  onAutoDiscoverChange,
   onToggleFetchedModel,
   onToggleAllFetchedModels,
   onAddSelectedModels,
@@ -37,6 +41,17 @@ export function ModelDiscovery({
     <div>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-semibold text-[var(--text-primary)]">{t("discoveryLabel")}</span>
+        <div className="flex items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)]" title={t("discoveryAutoHint")}>
+            <input
+              type="checkbox"
+              checked={autoDiscover}
+              onChange={(e) => onAutoDiscoverChange(e.target.checked)}
+              disabled={saving}
+              className="h-3.5 w-3.5"
+            />
+            {t("discoveryAutoToggle")}
+          </label>
         <Button
           variant="secondary"
           onClick={onFetchModels}
@@ -53,6 +68,7 @@ export function ModelDiscovery({
             </span>
           ) : t("discoveryFetchButton")}
         </Button>
+        </div>
       </div>
       {showFetchedModels && fetchedModels.length > 0 && (
         <div className="bg-[var(--surface-muted)] border border-[var(--surface-border)] rounded-lg p-3 mb-3">

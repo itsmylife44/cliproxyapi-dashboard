@@ -325,7 +325,8 @@ export const CreateCustomProviderSchema = z.object({
     alias: z.string().min(1)
   })).min(1, "At least one model mapping is required"),
   excludedModels: z.array(z.string()).optional(),
-  isShared: z.boolean().optional()
+  isShared: z.boolean().optional(),
+  autoDiscoverModels: z.boolean().optional()
 });
 
 // ============================================================================

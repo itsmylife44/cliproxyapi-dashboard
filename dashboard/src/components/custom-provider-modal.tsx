@@ -38,6 +38,7 @@ interface CustomProvider {
   excludedModels: { pattern: string }[];
   groupId: string | null;
   isShared?: boolean;
+  autoDiscoverModels?: boolean;
 }
 
 interface CustomProviderModalProps {
@@ -102,6 +103,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
   const [groupId, setGroupId] = useState<string | null>(null);
   const [groups, setGroups] = useState<{id: string; name: string; color: string | null}[]>([]);
   const [isShared, setIsShared] = useState(false);
+  const [autoDiscoverModels, setAutoDiscoverModels] = useState(false);
 
   const [errors, setErrors] = useState({
     name: "",
@@ -141,6 +143,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     setShowFetchedModels(false);
     setGroupId(null);
     setIsShared(false);
+    setAutoDiscoverModels(false);
   }, []);
 
   useEffect(() => {
@@ -156,6 +159,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       excludedModelIds.current = provider.excludedModels.map(() => nextId());
       setGroupId(provider.groupId);
       setIsShared(provider.isShared === true);
+      setAutoDiscoverModels(provider.autoDiscoverModels === true);
       setApiKey("");
       return;
     }
@@ -204,6 +208,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       models: validModels,
       excludedModels: excludedModels.filter(e => e.trim()),
       groupId: groupId || null,
+      autoDiscoverModels,
       ...(isAdmin && (!isEdit || isShared !== (provider?.isShared === true))
         ? { isShared }
         : {})
@@ -412,6 +417,8 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
             fetchedModels={fetchedModels}
             showFetchedModels={showFetchedModels}
             onFetchModels={fetchModelsHandler}
+            autoDiscover={autoDiscoverModels}
+            onAutoDiscoverChange={setAutoDiscoverModels}
             onToggleFetchedModel={toggleFetchedModel}
             onToggleAllFetchedModels={toggleAllFetchedModels}
             onAddSelectedModels={addSelectedModels}

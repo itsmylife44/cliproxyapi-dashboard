@@ -7,6 +7,7 @@ import type { CustomProvider } from "@/components/providers/custom-provider-sect
 interface UngroupedListProps {
   providers: CustomProvider[];
   onEditProvider: (provider: CustomProvider) => void;
+  onToggleProviderActive: (provider: CustomProvider) => void;
   onDeleteProvider: (providerId: string) => void;
   onMoveProviderUp: (providerId: string, groupId: string | null, index: number) => void;
   onMoveProviderDown: (providerId: string, groupId: string | null, index: number) => void;
@@ -15,6 +16,7 @@ interface UngroupedListProps {
 export function UngroupedList({
   providers,
   onEditProvider,
+  onToggleProviderActive,
   onDeleteProvider,
   onMoveProviderUp,
   onMoveProviderDown,
@@ -51,6 +53,7 @@ export function UngroupedList({
               isFirst={idx === 0}
               isLast={idx === providers.length - 1}
               onEdit={onEditProvider}
+              onToggleActive={onToggleProviderActive}
               onDelete={onDeleteProvider}
               onMoveUp={onMoveProviderUp}
               onMoveDown={onMoveProviderDown}

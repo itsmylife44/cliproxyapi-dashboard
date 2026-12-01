@@ -39,6 +39,7 @@ export interface CustomProvider {
   sortOrder: number;
   hasEncryptedKey: boolean;
   isShared?: boolean;
+  isActive: boolean;
   isOwn?: boolean;
   ownerUsername?: string | null;
   createdAt: string;
@@ -161,6 +162,24 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
       }
       return next;
     });
+  };
+
+  const handleToggleProviderActive = async (provider: CustomProvider) => {
+    try {
+      const res = await fetch(`/api/custom-providers/${provider.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !provider.isActive }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        showToast(extractApiError(data, t("toastProviderUpdateFailed")), "error");
+        return;
+      }
+      void loadProviderData();
+    } catch {
+      showToast(t("toastNetworkError"), "error");
+    }
   };
 
   const handleToggleGroupActive = async (groupId: string, currentIsActive: boolean) => {
@@ -418,6 +437,7 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
               onMoveGroupUp={handleMoveGroupUp}
               onMoveGroupDown={handleMoveGroupDown}
               onEditProvider={handleCustomProviderEdit}
+              onToggleProviderActive={handleToggleProviderActive}
               onDeleteProvider={handleCustomProviderDelete}
               onMoveProviderUp={handleMoveProviderUp}
               onMoveProviderDown={handleMoveProviderDown}
@@ -426,6 +446,7 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
             <UngroupedList
               providers={ungroupedProviders}
               onEditProvider={handleCustomProviderEdit}
+              onToggleProviderActive={handleToggleProviderActive}
               onDeleteProvider={handleCustomProviderDelete}
               onMoveProviderUp={handleMoveProviderUp}
               onMoveProviderDown={handleMoveProviderDown}

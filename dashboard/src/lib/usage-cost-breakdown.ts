@@ -325,24 +325,15 @@ export function formatRate(entry: Pick<ModelCostEntry, "inputPer1M" | "outputPer
     : `${entry.inputPer1M}/${entry.outputPer1M}`;
 }
 
-export function calculateKeySpend(
+/** One key's per-model cost entries, priced exactly as the cost table prices them. */
+export function buildKeyCostBreakdown(
   models: Record<string, UsageModelTotals>,
   customPricing: Record<string, ModelPrice> = {},
   livePricing?: Record<string, ModelPrice>
-): number {
-  if (Object.keys(models).length === 0) return 0;
+): ModelCostEntry[] {
   return buildCostBreakdown(
-    {
-      key: {
-        keyName: "",
-        totalRequests: 0,
-        totalTokens: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        models,
-      },
-    },
+    { key: { keyName: "", totalRequests: 0, totalTokens: 0, inputTokens: 0, outputTokens: 0, models } },
     customPricing,
     livePricing
-  ).reduce((sum, entry) => sum + entry.estimatedCost, 0);
+  );
 }

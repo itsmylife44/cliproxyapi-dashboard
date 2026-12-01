@@ -87,7 +87,7 @@ Open **http://localhost:3000** → create admin account → done.
 
 Admins can point custom providers at `localhost` or private networks with no extra setup: create a custom provider with the local base URL (e.g. `http://host.docker.internal:11434/v1` for Ollama from within Docker, or `http://localhost:11434/v1` when running the dashboard outside a container). The API key field is optional — leave it empty if the provider doesn't require one.
 
-Providers owned by non-admin users may only reach public addresses. For everyone, cloud instance-metadata addresses (`169.254.169.254`, `100.100.100.200`) and the stack's own services (`docker-proxy`, `postgres`, `dashboard`) stay blocked, and base and proxy URLs must not contain a query string (`?`) or fragment (`#`).
+Providers owned by non-admin users may only reach public addresses. For everyone, link-local and cloud instance-metadata addresses (`169.254.0.0/16`, `100.100.100.200`, `192.0.0.192`) and the stack's own services (`docker-proxy`, `postgres`, `dashboard`) stay blocked, and base and proxy URLs must not contain a query string (`?`) or fragment (`#`).
 
 ## Telegram Quota Alerts
 

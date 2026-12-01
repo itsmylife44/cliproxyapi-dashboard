@@ -39,7 +39,11 @@ describe("checkOutboundUrl", () => {
     "http://docker-proxy:2375/containers/create",
     "http://cliproxyapi-docker-proxy:2375",
     "http://postgres:5432",
+    "http://postgres.:5432",
+    "http://docker-proxy.:2375",
     "http://169.254.169.254/latest",
+    "http://169.254.170.2/v2/credentials",
+    "http://192.0.0.192/opc/v2",
     "http://100.100.100.200/latest",
     "http://[fd00:ec2::254]/latest",
     "http://[fd00:ec2:0:0:0:0:0:254]/latest",
@@ -58,6 +62,9 @@ describe("checkOutboundUrl", () => {
     "http://[fd12::1]/",
     "http://2130706433/",
     "http://0x7f.1/",
+    "http://[2002:7f00:1::]/",
+    "http://[64:ff9b:1::7f00:1]/",
+    "http://[::7f00:1]/",
   ])("blocks private address %s for non-admins", async (url) => {
     lookupMock.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
     expect(await checkOutboundUrl(url, USER)).toMatchObject({ ok: false, reason: "private_host" });

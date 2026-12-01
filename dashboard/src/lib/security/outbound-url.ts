@@ -22,36 +22,40 @@ function blockListOf(subnets: readonly Subnet[]): BlockList {
   return list;
 }
 
-/** Cloud instance-metadata endpoints (credential theft on AWS/GCP/Azure/Alibaba/Oracle). */
-const CLOUD_METADATA: readonly Subnet[] = [
-  ["169.254.169.254", 32],
+/**
+ * Link-local ranges and cloud instance-metadata endpoints: AWS/GCP/Azure,
+ * ECS task credentials (169.254.170.2), Alibaba, Oracle. Blocked for every role.
+ */
+const LINK_LOCAL_AND_METADATA: readonly Subnet[] = [
+  ["169.254.0.0", 16],
+  ["fe80::", 10],
   ["100.100.100.200", 32],
+  ["192.0.0.192", 32],
   ["fd00:ec2::254", 128],
 ];
 
-/** Every non-public range: loopback, private, link-local, CGNAT, NAT64, multicast, reserved. */
+/** Every non-public range: loopback, private, CGNAT, 6to4, NAT64, IPv4-compatible, multicast, reserved. */
 const NON_PUBLIC: readonly Subnet[] = [
-  ...CLOUD_METADATA,
+  ...LINK_LOCAL_AND_METADATA,
   ["0.0.0.0", 8],
   ["10.0.0.0", 8],
   ["100.64.0.0", 10],
   ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
   ["192.168.0.0", 16],
   ["198.18.0.0", 15],
   ["224.0.0.0", 4],
   ["240.0.0.0", 4],
-  ["::", 128],
-  ["::1", 128],
+  ["::", 96],
+  ["2002::", 16],
   ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
   ["fc00::", 7],
-  ["fe80::", 10],
   ["ff00::", 8],
 ];
 
-const BLOCKED_FOR_ADMINS = blockListOf(CLOUD_METADATA);
+const BLOCKED_FOR_ADMINS = blockListOf(LINK_LOCAL_AND_METADATA);
 const BLOCKED_FOR_USERS = blockListOf(NON_PUBLIC);
 
 /**
@@ -118,7 +122,8 @@ export async function checkOutboundUrl(raw: string, options: OutboundUrlOptions)
     return { ok: false, reason: "query_not_allowed" };
   }
 
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  // A trailing dot is the absolute form of the same name (Docker DNS resolves `postgres.`).
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (!hostname) return { ok: false, reason: "invalid_url" };
   if (INFRASTRUCTURE_HOSTS[hostname]) return { ok: false, reason: "private_host", hostname };
 

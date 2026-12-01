@@ -680,8 +680,6 @@
     "accountErrorTooltip": "Konto hat einen Fehler",
     "accountDisabledTooltip": "Konto ist deaktiviert",
     "claimButton": "Beanspruchen",
-    "enableButton": "Aktivieren",
-    "disableButton": "Deaktivieren",
     "disconnectButton": "Trennen",
     "importCredentialTitle": "Zugangsdaten für {providerName} importieren",
     "importCredentialSubtitle": "Lokale OAuth-Zugangsdaten importieren",
@@ -750,7 +748,10 @@
     "sharedBadge": "Geteilt",
     "sharedOwnerLabel": "Eigentümer: {username}",
     "sharedReadOnlyTooltip": "Geteilte Provider können nur vom Eigentümer oder einem Administrator bearbeitet werden.",
-    "actionsAriaLabel": "Kontoaktionen"
+    "actionsAriaLabel": "Kontoaktionen",
+    "toastProviderUpdateFailed": "Anbieter konnte nicht aktualisiert werden",
+    "discoveryAutoToggle": "Stündlich automatisch entdecken",
+    "discoveryAutoHint": "Fügt stündlich neu gelistete Modelle hinzu, außer ausgeschlossene Muster"
   },
   "quota": {
     "pageTitle": "Kontingent-Verwaltung",

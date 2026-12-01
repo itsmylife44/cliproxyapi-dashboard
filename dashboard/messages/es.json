@@ -680,8 +680,6 @@
     "accountErrorTooltip": "La cuenta tiene un error",
     "accountDisabledTooltip": "La cuenta está desactivada",
     "claimButton": "Reclamar",
-    "enableButton": "Activar",
-    "disableButton": "Desactivar",
     "disconnectButton": "Desconectar",
     "importCredentialTitle": "Importar Credencial de {providerName}",
     "importCredentialSubtitle": "Importar una credencial OAuth local",
@@ -750,7 +748,10 @@
     "sharedBadge": "Compartido",
     "sharedOwnerLabel": "Propietario: {username}",
     "sharedReadOnlyTooltip": "Los proveedores compartidos solo pueden ser editados por su propietario o por un administrador.",
-    "actionsAriaLabel": "Acciones de cuenta"
+    "actionsAriaLabel": "Acciones de cuenta",
+    "toastProviderUpdateFailed": "No se pudo actualizar el proveedor",
+    "discoveryAutoToggle": "Autodescubrir cada hora",
+    "discoveryAutoHint": "Cada hora añade los modelos nuevos, excepto los patrones excluidos"
   },
   "quota": {
     "pageTitle": "Gestión de Cuotas",

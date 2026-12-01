@@ -680,8 +680,6 @@
     "accountErrorTooltip": "Account has an error",
     "accountDisabledTooltip": "Account is disabled",
     "claimButton": "Claim",
-    "enableButton": "Enable",
-    "disableButton": "Disable",
     "disconnectButton": "Disconnect",
     "importCredentialTitle": "Import {providerName} Credential",
     "importCredentialSubtitle": "Import a local OAuth credential",
@@ -750,7 +748,10 @@
     "sharedBadge": "Shared",
     "sharedOwnerLabel": "Owner: {username}",
     "sharedReadOnlyTooltip": "Shared providers can only be edited by their owner or an administrator.",
-    "actionsAriaLabel": "Account actions"
+    "actionsAriaLabel": "Account actions",
+    "toastProviderUpdateFailed": "Failed to update provider",
+    "discoveryAutoToggle": "Auto-discover hourly",
+    "discoveryAutoHint": "Every hour, add newly listed models except excluded patterns"
   },
   "quota": {
     "pageTitle": "Quota Management",

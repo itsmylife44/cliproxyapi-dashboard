@@ -680,8 +680,6 @@
     "accountErrorTooltip": "账号异常",
     "accountDisabledTooltip": "账号已禁用",
     "claimButton": "认领",
-    "enableButton": "启用",
-    "disableButton": "禁用",
     "disconnectButton": "断开连接",
     "importCredentialTitle": "导入 {providerName} 凭据",
     "importCredentialSubtitle": "导入本地 OAuth 凭据",
@@ -750,7 +748,10 @@
     "sharedBadge": "已共享",
     "sharedOwnerLabel": "所有者：{username}",
     "sharedReadOnlyTooltip": "共享提供商仅限所有者或管理员编辑。",
-    "actionsAriaLabel": "账号操作"
+    "actionsAriaLabel": "账号操作",
+    "toastProviderUpdateFailed": "更新提供商失败",
+    "discoveryAutoToggle": "每小时自动发现",
+    "discoveryAutoHint": "每小时添加新列出的模型（排除的模式除外）"
   },
   "quota": {
     "pageTitle": "配额管理",

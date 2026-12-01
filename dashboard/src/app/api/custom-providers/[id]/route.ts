@@ -115,8 +115,13 @@ export async function PATCH(
     }
 
     // Endpoints follow the OWNER's role too: only admin-owned providers may target local addresses.
+    // Every PATCH pushes the stored row to CLIProxyAPI, so the URLs it keeps are checked as well:
+    // otherwise any edit would restore a provider that resync evicted as unsafe.
     const urlError = await validateProviderEndpointUrls(
-      { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
+      {
+        baseUrl: validated.baseUrl ?? existingProvider.baseUrl,
+        proxyUrl: validated.proxyUrl !== undefined ? validated.proxyUrl : existingProvider.proxyUrl,
+      },
       ownerIsAdmin
     );
     if (urlError) {

@@ -2,8 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { formatUSD, loadCustomPricing, resolveModelPrice, splitCachedInput, type ModelPrice } from "@/lib/model-pricing";
-import { calculateKeySpend, type UsageKey } from "@/lib/usage-cost-breakdown";
+import { formatUSD, loadCustomPricing, type ModelPrice } from "@/lib/model-pricing";
+import { buildKeyCostBreakdown, type UsageKey } from "@/lib/usage-cost-breakdown";
 
 interface KeyUsage extends UsageKey {
   username?: string;
@@ -29,11 +29,15 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
     () =>
       Object.entries(keys)
         .sort(([, a], [, b]) => b.totalTokens - a.totalTokens)
-        .map(([authIndex, keyUsage]) => ({
-          authIndex,
-          keyUsage,
-          keyCost: calculateKeySpend(keyUsage.models, customPricing, livePricing),
-        })),
+        .map(([authIndex, keyUsage]) => {
+          const modelCosts = buildKeyCostBreakdown(keyUsage.models, customPricing, livePricing);
+          return {
+            authIndex,
+            keyUsage,
+            modelCosts,
+            keyCost: modelCosts.reduce((sum, entry) => sum + entry.estimatedCost, 0),
+          };
+        }),
     [keys, customPricing, livePricing]
   );
 
@@ -75,9 +79,9 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ authIndex, keyUsage, keyCost }) => {
+            {rows.map(({ authIndex, keyUsage, modelCosts, keyCost }) => {
               const isExpanded = expandedKeys.has(authIndex);
-              const hasModels = Object.keys(keyUsage.models).length > 0;
+              const hasModels = modelCosts.length > 0;
 
               return (
                 <React.Fragment key={authIndex}>
@@ -122,26 +126,24 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("cacheWrite")}</th>
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("output")}</th>
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("total")}</th>
+                                <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("estCostHeader")}</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {Object.entries(keyUsage.models).map(([modelName, modelData]) => {
-                                const price = resolveModelPrice(modelName, customPricing, livePricing);
-                                const shown = price
-                                  ? splitCachedInput(modelData.inputTokens, modelData.cachedTokens ?? 0, price)
-                                  : { uncachedInput: modelData.inputTokens, cached: modelData.cachedTokens ?? 0 };
-                                return (
-                                  <tr key={modelName} className="border-b border-[var(--surface-border)]/40 last:border-0">
-                                    <td className="p-2 text-left font-mono text-[11px] text-[var(--text-secondary)]">{modelName}</td>
-                                    <td className="p-2 text-right text-[var(--text-muted)]">{modelData.totalRequests.toLocaleString()}</td>
-                                    <td className="p-2 text-right text-[var(--text-muted)]">{shown.uncachedInput.toLocaleString()}</td>
-                                    <td className="p-2 text-right text-[var(--text-muted)]">{shown.cached.toLocaleString()}</td>
-                                    <td className="p-2 text-right text-[var(--text-muted)]">{(modelData.cacheWriteTokens ?? 0).toLocaleString()}</td>
-                                    <td className="p-2 text-right text-[var(--text-muted)]">{modelData.outputTokens.toLocaleString()}</td>
-                                    <td className="p-2 text-right text-[var(--text-muted)]">{modelData.totalTokens.toLocaleString()}</td>
-                                  </tr>
-                                );
-                              })}
+                              {modelCosts.map((entry) => (
+                                <tr key={entry.model} className="border-b border-[var(--surface-border)]/40 last:border-0">
+                                  <td className="p-2 text-left font-mono text-[11px] text-[var(--text-secondary)]">{entry.model}</td>
+                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.requests.toLocaleString()}</td>
+                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.inputTokens.toLocaleString()}</td>
+                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.cachedTokens.toLocaleString()}</td>
+                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.cacheWriteTokens.toLocaleString()}</td>
+                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.outputTokens.toLocaleString()}</td>
+                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.totalTokens.toLocaleString()}</td>
+                                  <td className="p-2 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
+                                    {entry.priced ? formatUSD(entry.estimatedCost) : "\u2014"}
+                                  </td>
+                                </tr>
+                              ))}
                             </tbody>
                           </table>
                         </div>

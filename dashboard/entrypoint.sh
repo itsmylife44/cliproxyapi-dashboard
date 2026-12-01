@@ -271,6 +271,8 @@ async function migrate() {
       ALTER TABLE "custom_providers" ADD COLUMN "isShared" BOOLEAN NOT NULL DEFAULT false;
     EXCEPTION WHEN duplicate_column THEN NULL; END $$;
     CREATE INDEX IF NOT EXISTS "custom_providers_isShared_idx" ON "custom_providers"("isShared");
+    ALTER TABLE "custom_providers" ADD COLUMN IF NOT EXISTS "autoDiscoverModels" BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE "custom_providers" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
 
     -- Provider groups table (grouping + ordering for custom providers)
     CREATE TABLE IF NOT EXISTS "provider_groups" (

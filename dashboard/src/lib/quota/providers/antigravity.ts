@@ -7,7 +7,6 @@ import {
   normalizeFraction,
   type QuotaGroup,
 } from "@/lib/model-first-monitoring";
-import { formatWindowLabel, slugifyLabel } from "@/lib/quota/labels";
 import { WINDOW_SECONDS } from "@/lib/quota-window-classification";
 import type { ApiCallResponse } from "./types";
 

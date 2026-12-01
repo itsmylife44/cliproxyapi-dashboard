@@ -67,10 +67,14 @@ describe("quota auto-reset threshold logic", () => {
       shouldTriggerAutoReset({ ...baseRule, minLongTermDaysLeft: 2 }, { shortTermPct: 0, longTermPct: 0, longTermDaysLeft: 3 }, 1_000_000)
     ).toBe(true);
 
-    // Long-term-only or short-term-only accounts still evaluate their present window
+    // A window the account did not report passes only while its section is left unconfigured
     expect(shouldTriggerAutoReset(baseRule, { shortTermPct: null, longTermPct: 0 }, 1_000_000)).toBe(true);
     expect(shouldTriggerAutoReset(baseRule, { shortTermPct: 0, longTermPct: null }, 1_000_000)).toBe(true);
     expect(shouldTriggerAutoReset(baseRule, { shortTermPct: null, longTermPct: null }, 1_000_000)).toBe(false);
+    const dualWindowRule = { ...baseRule, shortTermThresholdPct: 10, longTermThresholdPct: 50 };
+    expect(shouldTriggerAutoReset(dualWindowRule, { shortTermPct: null, longTermPct: 0 }, 1_000_000)).toBe(false);
+    expect(shouldTriggerAutoReset(dualWindowRule, { shortTermPct: 0, longTermPct: null }, 1_000_000)).toBe(false);
+    expect(shouldTriggerAutoReset({ ...baseRule, minLongTermDaysLeft: 2 }, { shortTermPct: 0, longTermPct: null }, 1_000_000)).toBe(false);
 
     const recentReset = new Date(900_000).toISOString();
     expect(

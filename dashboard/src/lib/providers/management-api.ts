@@ -2,6 +2,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { getManagementUrl } from "@/lib/management-url";
 import { isRecord } from "@/lib/utils";
+import { processSingleton } from "@/lib/process-singleton";
 
 /**
  * SINGLE-INSTANCE CONSTRAINT WARNING
@@ -42,7 +43,7 @@ export class AsyncMutex {
   }
 }
 
-export const providerMutex = new AsyncMutex();
+export const providerMutex = processSingleton("provider-mutex", () => new AsyncMutex());
 
 export const MANAGEMENT_BASE_URL = getManagementUrl();
 export const MANAGEMENT_API_KEY = env.MANAGEMENT_API_KEY;

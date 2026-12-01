@@ -97,33 +97,37 @@ async function runQuotaCycle(): Promise<void> {
   }
 }
 
-function startCentralScheduler(): void {
-  const tick = async () => {
-    const startedAt = Date.now();
-    await Promise.all(
-      scheduledTasks.map(async (task) => {
-        if (task.running) return;
-        let intervalMs = TICK_MS;
-        try {
-          intervalMs = await task.getIntervalMs();
-        } catch {
-          intervalMs = FALLBACK_QUOTA_INTERVAL_MS;
-        }
-        if (task.lastRunAt > 0 && Date.now() - task.lastRunAt < intervalMs) return;
+async function dispatch(task: ScheduledTask): Promise<void> {
+  let intervalMs = TICK_MS;
+  try {
+    intervalMs = await task.getIntervalMs();
+  } catch {
+    intervalMs = FALLBACK_QUOTA_INTERVAL_MS;
+  }
+  if (task.lastRunAt > 0 && Date.now() - task.lastRunAt < intervalMs) return;
 
-        task.running = true;
-        task.lastRunAt = Date.now();
-        try {
-          await task.run();
-        } catch (err) {
-          logger.error({ err, task: task.name }, "Scheduled task failed");
-        } finally {
-          task.running = false;
-        }
-      })
-    );
-    const delay = Math.max(5_000, TICK_MS - (Date.now() - startedAt));
-    scheduleTimeout(tick, delay);
+  task.lastRunAt = Date.now();
+  try {
+    await task.run();
+  } catch (err) {
+    logger.error({ err, task: task.name }, "Scheduled task failed");
+  }
+}
+
+/**
+ * Every minute, starts each due task that is not already running. Tasks run detached from the
+ * tick, so a slow or hung task delays only its own next run, never the other tasks.
+ */
+function startCentralScheduler(): void {
+  const tick = () => {
+    for (const task of scheduledTasks) {
+      if (task.running) continue;
+      task.running = true;
+      void dispatch(task).finally(() => {
+        task.running = false;
+      });
+    }
+    scheduleTimeout(tick, TICK_MS);
   };
 
   scheduleTimeout(tick, 10_000);

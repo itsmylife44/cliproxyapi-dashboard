@@ -6,6 +6,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     exclude: ["tests/e2e/**", "node_modules/**", ".next/**", "playwright-report/**"],
+    setupFiles: ["./vitest.setup.ts"],
   },
   resolve: {
     alias: {

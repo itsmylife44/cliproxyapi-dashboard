@@ -148,19 +148,21 @@ export function shouldTriggerAutoReset(
   }
   const { shortTermPct, longTermPct, shortTermHoursLeft, longTermDaysLeft } = windows;
   if (shortTermPct === null && longTermPct === null) return false;
-  if (shortTermPct !== null) {
-    if (shortTermPct > rule.shortTermThresholdPct) return false;
-    if (rule.minShortTermHoursLeft > 0 && (shortTermHoursLeft == null || shortTermHoursLeft < rule.minShortTermHoursLeft)) {
-      return false;
-    }
-  }
-  if (longTermPct !== null) {
-    if (longTermPct > rule.longTermThresholdPct) return false;
-    if (rule.minLongTermDaysLeft > 0 && (longTermDaysLeft == null || longTermDaysLeft < rule.minLongTermDaysLeft)) {
-      return false;
-    }
-  }
-  return true;
+  return (
+    windowMeetsRule(shortTermPct, shortTermHoursLeft, rule.shortTermThresholdPct, rule.minShortTermHoursLeft) &&
+    windowMeetsRule(longTermPct, longTermDaysLeft, rule.longTermThresholdPct, rule.minLongTermDaysLeft)
+  );
+}
+
+/**
+ * A window the account did not report passes only while its conditions are unconfigured (0%, no
+ * time minimum). Upstream can omit a window it still enforces, and redeeming on the other window
+ * alone would burn a credit; single-window accounts keep working with that section left at 0.
+ */
+function windowMeetsRule(pct: number | null, timeLeft: number | null | undefined, maxPct: number, minTimeLeft: number): boolean {
+  if (pct === null) return maxPct === 0 && minTimeLeft === 0;
+  if (pct > maxPct) return false;
+  return minTimeLeft === 0 || (timeLeft != null && timeLeft >= minTimeLeft);
 }
 
 export function primeableWindows(account: QuotaAccount): QuotaGroup[] {

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { PRIORITY_PROVIDERS } from "@/lib/config-generators/opencode";
 import { type ModelPrice } from "@/lib/model-pricing";
+import { processSingleton } from "@/lib/process-singleton";
 
 const MODELS_DEV_URL = "https://models.dev/api.json";
 const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
@@ -31,9 +32,11 @@ const FIRST_PARTY_PROVIDERS: readonly string[] = [
 
 const FIRST_PARTY_PROVIDER_SET = new Set(FIRST_PARTY_PROVIDERS);
 
-let cachedCatalog: Record<string, ModelPrice> | null = null;
-let nextRefreshAt = 0;
-let inflightRefresh: Promise<Record<string, ModelPrice>> | null = null;
+const catalog = processSingleton("model-pricing-catalog", () => ({
+  cached: null as Record<string, ModelPrice> | null,
+  nextRefreshAt: 0,
+  inflight: null as Promise<Record<string, ModelPrice>> | null,
+}));
 
 interface ModelsDevResponse {
   [providerKey: string]: {
@@ -301,8 +304,8 @@ async function refreshPricingCatalog(): Promise<Record<string, ModelPrice>> {
 
   const hasEntries = Object.keys(liveCatalog).length > 0;
   if (modelsDevOk && openRouterOk && hasEntries) {
-    cachedCatalog = liveCatalog;
-    nextRefreshAt = Date.now() + CACHE_TTL_MS;
+    catalog.cached = liveCatalog;
+    catalog.nextRefreshAt = Date.now() + CACHE_TTL_MS;
     await writePersistedCatalog(liveCatalog);
     return liveCatalog;
   }
@@ -312,8 +315,8 @@ async function refreshPricingCatalog(): Promise<Record<string, ModelPrice>> {
   // quickly instead of being stuck for 6 hours.
   const persisted = await readPersistedCatalog();
   const fallback = hasEntries ? { ...(persisted ?? {}), ...liveCatalog } : (persisted ?? {});
-  cachedCatalog = fallback;
-  nextRefreshAt = Date.now() + FAILURE_BACKOFF_MS;
+  catalog.cached = fallback;
+  catalog.nextRefreshAt = Date.now() + FAILURE_BACKOFF_MS;
   return fallback;
 }
 
@@ -331,18 +334,18 @@ export async function getLiveModelPricing(): Promise<Record<string, ModelPrice>>
   }
 
   const now = Date.now();
-  if (cachedCatalog && now < nextRefreshAt) {
-    return cachedCatalog;
+  if (catalog.cached && now < catalog.nextRefreshAt) {
+    return catalog.cached;
   }
 
-  if (!inflightRefresh) {
-    inflightRefresh = refreshPricingCatalog().finally(() => {
-      inflightRefresh = null;
+  if (!catalog.inflight) {
+    catalog.inflight = refreshPricingCatalog().finally(() => {
+      catalog.inflight = null;
     });
   }
 
-  if (cachedCatalog) {
-    return cachedCatalog;
+  if (catalog.cached) {
+    return catalog.cached;
   }
 
   // Avoid blocking cold requests on external pricing endpoints: return DB cache or
@@ -357,7 +360,7 @@ export async function getLiveModelPricing(): Promise<Record<string, ModelPrice>>
   });
 
   try {
-    return await Promise.race([inflightRefresh, fallback]);
+    return await Promise.race([catalog.inflight, fallback]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

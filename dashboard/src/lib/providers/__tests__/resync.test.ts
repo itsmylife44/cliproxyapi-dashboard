@@ -34,11 +34,6 @@ vi.mock("@/lib/providers/custom-provider-sync", () => ({
 vi.mock("@/lib/cache", () => ({ invalidateProxyModelsCache: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-const policyMock = vi.fn();
-vi.mock("@/lib/security/provider-url-policy", () => ({
-  getProviderUrlPolicy: (...args: unknown[]) => policyMock(...args),
-}));
-
 const validateMock = vi.fn();
 vi.mock("@/lib/security/outbound-url", () => ({
   validateProviderEndpointUrls: (...args: unknown[]) => validateMock(...args),
@@ -66,7 +61,6 @@ function provider(providerId: string, baseUrl: string, userId = "guest-1", prefi
 describe("resyncCustomProviders", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    policyMock.mockResolvedValue({ allowLocal: false, allowedLocalHosts: [] });
     syncMock.mockResolvedValue({ syncStatus: "ok" });
     removeMock.mockResolvedValue({ syncStatus: "ok" });
     ensurePrefixMock.mockResolvedValue(true);
@@ -94,12 +88,15 @@ describe("resyncCustomProviders", () => {
     expect(removeMock).toHaveBeenCalledWith(["evil"]);
   });
 
-  it("validates each provider against its owner's policy", async () => {
-    findManyMock.mockResolvedValue([provider("legit", "https://api.example.com/v1", "owner-42")]);
+  it("validates each provider against its owner's role", async () => {
+    findManyMock.mockResolvedValue([
+      provider("guest", "https://api.example.com/v1", "guest-1"),
+      provider("admin-local", "http://host.docker.internal:11434/v1", "admin-1", "ollama"),
+    ]);
 
     await resyncCustomProviders();
 
-    expect(policyMock).toHaveBeenCalledWith("owner-42");
+    expect(validateMock.mock.calls.map((call) => call[1])).toEqual([false, true]);
     expect(removeMock).not.toHaveBeenCalled();
   });
 

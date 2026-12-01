@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-vi.mock("@/lib/security/provider-url-policy", () => ({
-  getProviderUrlPolicy: vi.fn().mockResolvedValue({ allowLocal: false, allowedLocalHosts: [] }),
-}));
-
 vi.mock("@/lib/security/outbound-url", () => ({
   validateProviderEndpointUrls: vi.fn().mockResolvedValue(null),
 }));
@@ -12,7 +8,7 @@ vi.mock("@/lib/security/outbound-url", () => ({
 vi.mock("server-only", () => ({}));
 
 vi.mock("@/lib/env", () => ({
-  env: { ALLOW_LOCAL_PROVIDER_URLS: false, DATABASE_URL: "postgres://", JWT_SECRET: "x", MANAGEMENT_API_KEY: "x" },
+  env: { DATABASE_URL: "postgres://", JWT_SECRET: "x", MANAGEMENT_API_KEY: "x" },
 }));
 
 vi.mock("@/lib/logger", () => ({

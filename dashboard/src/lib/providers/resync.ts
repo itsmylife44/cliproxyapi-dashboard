@@ -8,7 +8,6 @@ import {
 import { effectiveProviderPrefix } from "@/lib/providers/model-prefix";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { invalidateProxyModelsCache } from "@/lib/cache";
 import { logger } from "@/lib/logger";
 
@@ -35,11 +34,12 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
 
   for (const provider of providers) {
     // Rows stored before URL validation existed (or before the owner lost
-    // privileges) must not be pushed back into CLIProxyAPI. Validate against
-    // the owner's current policy and evict unsafe entries from the proxy.
+    // admin) must not be pushed back into CLIProxyAPI. Validate against the
+    // owner's current role and evict unsafe entries from the proxy.
+    const ownerIsAdmin = await isUserAdmin(provider.userId);
     const urlError = await validateProviderEndpointUrls(
       { baseUrl: provider.baseUrl, proxyUrl: provider.proxyUrl },
-      await getProviderUrlPolicy(provider.userId)
+      ownerIsAdmin
     );
     if (urlError) {
       logger.warn(
@@ -53,7 +53,6 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
 
     // Non-admin providers are always namespaced under their providerId, and are
     // only pushed once CLIProxyAPI enforces prefixes. Legacy rows get fixed here.
-    const ownerIsAdmin = await isUserAdmin(provider.userId);
     const prefix = effectiveProviderPrefix({
       ownerIsAdmin,
       providerId: provider.providerId,

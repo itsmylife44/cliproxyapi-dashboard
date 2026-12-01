@@ -13,7 +13,6 @@ import { Errors } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { effectiveProviderPrefix, hasPrefixConflict } from "@/lib/providers/model-prefix";
 
 export async function GET() {
@@ -93,20 +92,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validated = CreateCustomProviderSchema.parse(body);
 
+    // Admins may reach local endpoints (Ollama, LM Studio); everyone else only public ones.
+    const ownerIsAdmin = await isUserAdmin(session.userId);
     const urlError = await validateProviderEndpointUrls(
       { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
-      await getProviderUrlPolicy(session.userId)
+      ownerIsAdmin
     );
     if (urlError) {
       logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");
       return Errors.validation(urlError);
     }
 
-    if (validated.isShared === true) {
-      const isAdmin = await isUserAdmin(session.userId);
-      if (!isAdmin) {
-        return Errors.forbidden();
-      }
+    if (validated.isShared === true && !ownerIsAdmin) {
+      return Errors.forbidden();
     }
 
     const existingName = await prisma.customProvider.findFirst({
@@ -130,7 +128,6 @@ export async function POST(request: NextRequest) {
 
     // Non-admin providers are always namespaced under their providerId so they
     // cannot capture requests for model names served by other providers.
-    const ownerIsAdmin = await isUserAdmin(session.userId);
     const prefix = effectiveProviderPrefix({
       ownerIsAdmin,
       providerId: validated.providerId,

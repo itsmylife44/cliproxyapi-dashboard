@@ -15,7 +15,6 @@ import { effectiveProviderPrefix, hasPrefixConflict } from "@/lib/providers/mode
 import { Errors, apiSuccess } from "@/lib/errors";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
 import { HttpUrlSchema } from "@/lib/validation/schemas";
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -77,15 +76,6 @@ export async function PATCH(
     const body = await request.json();
     const validated = UpdateCustomProviderSchema.parse(body);
 
-    const urlError = await validateProviderEndpointUrls(
-      { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
-      await getProviderUrlPolicy(session.userId)
-    );
-    if (urlError) {
-      logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");
-      return Errors.validation(urlError);
-    }
-
     const existingProvider = await prisma.customProvider.findUnique({
       where: { id },
       include: { models: true, excludedModels: true }
@@ -122,6 +112,16 @@ export async function PATCH(
     });
     if (prefix && prefix !== existingProvider.prefix && (await hasPrefixConflict(prefix, existingProvider.providerId))) {
       return Errors.conflict("Model prefix already used by another provider");
+    }
+
+    // Endpoints follow the OWNER's role too: only admin-owned providers may target local addresses.
+    const urlError = await validateProviderEndpointUrls(
+      { baseUrl: validated.baseUrl, proxyUrl: validated.proxyUrl },
+      ownerIsAdmin
+    );
+    if (urlError) {
+      logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");
+      return Errors.validation(urlError);
     }
 
     if (validated.name) {

@@ -16,19 +16,9 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
-const envMock: { ALLOW_LOCAL_PROVIDER_URLS: boolean; ALLOWED_LOCAL_PROVIDER_HOSTS: string[] } = {
-  ALLOW_LOCAL_PROVIDER_URLS: false,
-  ALLOWED_LOCAL_PROVIDER_HOSTS: [],
-};
-
 const isUserAdminMock = vi.fn(async () => true);
 vi.mock("@/lib/auth/admin", () => ({
   isUserAdmin: (...args: unknown[]) => isUserAdminMock(...(args as [])),
-}));
-vi.mock("@/lib/env", () => ({
-  get env() {
-    return envMock;
-  },
 }));
 
 const fetchMock = vi.fn();
@@ -45,18 +35,7 @@ function buildRequest(body: unknown): NextRequest {
 describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = false;
-    envMock.ALLOWED_LOCAL_PROVIDER_HOSTS = [];
-    isUserAdminMock.mockResolvedValue(true);
-  });
-
-  it("rejects localhost for non-admins even when flag is on", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
     isUserAdminMock.mockResolvedValue(false);
-    const { POST } = await import("./route");
-    const res = await POST(buildRequest({ baseUrl: "http://localhost:11434/v1" }));
-    expect(res.status).toBe(400);
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rejects base URLs carrying a query string", async () => {
@@ -66,7 +45,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects localhost when flag is off", async () => {
+  it("rejects localhost for non-admins", async () => {
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://localhost:11434/v1", apiKey: "k" }));
     expect(res.status).toBe(400);
@@ -75,15 +54,15 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects 127.0.0.1 when flag is off", async () => {
+  it("rejects 127.0.0.1 for non-admins", async () => {
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://127.0.0.1:11434/v1", apiKey: "k" }));
     expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("allows localhost when flag is on", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+  it("allows localhost for admins", async () => {
+    isUserAdminMock.mockResolvedValue(true);
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
@@ -95,8 +74,8 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("allows 127.0.0.1 when flag is on", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+  it("allows 127.0.0.1 for admins", async () => {
+    isUserAdminMock.mockResolvedValue(true);
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
@@ -107,24 +86,24 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
     expect(res.status).toBe(200);
   });
 
-  it("still blocks cloud metadata (169.254.169.254) when flag is on", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+  it("still blocks cloud metadata (169.254.169.254) for admins", async () => {
+    isUserAdminMock.mockResolvedValue(true);
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://169.254.169.254/latest/meta-data", apiKey: "k" }));
     expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("still blocks Alibaba metadata (100.100.100.200) when flag is on", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+  it("still blocks Alibaba metadata (100.100.100.200) for admins", async () => {
+    isUserAdminMock.mockResolvedValue(true);
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://100.100.100.200/latest/meta-data", apiKey: "k" }));
     expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("still blocks AWS IPv6 instance metadata (fd00:ec2::254) when flag is on", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+  it("still blocks AWS IPv6 instance metadata (fd00:ec2::254) for admins", async () => {
+    isUserAdminMock.mockResolvedValue(true);
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://[fd00:ec2::254]/latest/meta-data", apiKey: "k" }));
     expect(res.status).toBe(400);
@@ -132,7 +111,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
   });
 
   it("still blocks AWS IPv6 metadata in expanded form (fd00:ec2:0:0:0:0:0:254)", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+    isUserAdminMock.mockResolvedValue(true);
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://[fd00:ec2:0:0:0:0:0:254]/latest/meta-data", apiKey: "k" }));
     expect(res.status).toBe(400);
@@ -140,7 +119,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
   });
 
   it("omits Authorization header when apiKey is missing", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+    isUserAdminMock.mockResolvedValue(true);
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
@@ -156,7 +135,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
   });
 
   it("sends Authorization header when apiKey is provided", async () => {
-    envMock.ALLOW_LOCAL_PROVIDER_URLS = true;
+    isUserAdminMock.mockResolvedValue(true);
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ data: [{ id: "llama3" }] }),

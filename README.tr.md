@@ -84,13 +84,9 @@ Yerel kurulum betikleri, mevcut kaynak kodu değişikliklerinizin kullanılması
 
 ## Yerel Sağlayıcılar (Ollama / LM Studio / llama.cpp)
 
-`localhost` veya özel ağlara işaret eden özel sağlayıcılar, barındırılan kurulumlardan kaynaklanabilecek SSRF saldırılarını önlemek amacıyla varsayılan olarak engellenir. Kendi barındırdığınız kurulumlarda bunları etkinleştirmek için:
+Yöneticiler, ek bir ayar yapmadan özel sağlayıcıları `localhost` veya özel ağlara yönlendirebilir: yerel temel URL ile bir özel sağlayıcı oluşturun (ör. Docker içinden Ollama için `http://host.docker.internal:11434/v1` veya kontrol paneli konteyner dışında çalışıyorsa `http://localhost:11434/v1`). API anahtarı alanı isteğe bağlıdır — sağlayıcı gerektirmiyorsa boş bırakın.
 
-1. `infrastructure/.env` dosyasında `ALLOW_LOCAL_PROVIDER_URLS=true` ayarını yapın.
-2. Dashboard konteynerini yeniden başlatın (`docker compose up -d dashboard`).
-3. Yerel temel URL ile bir özel sağlayıcı oluşturun (ör. Docker içinden Ollama için `http://host.docker.internal:11434/v1` veya kontrol paneli konteyner dışında çalışıyorsa `http://localhost:11434/v1`). API anahtarı alanı isteğe bağlıdır — sağlayıcı gerektirmiyorsa boş bırakın.
-
-Bulut örneği meta veri adresleri (`169.254.169.254`, `100.100.100.200`) bu ayardan bağımsız olarak engelli kalır.
+Yönetici olmayan kullanıcılara ait sağlayıcılar yalnızca herkese açık adreslere erişebilir. Herkes için link-local ve bulut örneği meta veri adresleri (`169.254.0.0/16`, `100.100.100.200`, `192.0.0.192`) ve yığının kendi servisleri (`docker-proxy`, `postgres`, `dashboard`) engelli kalır; temel ve proxy URL'leri sorgu dizesi (`?`) veya parça (`#`) içeremez.
 
 ## Telegram Kota Uyarıları
 

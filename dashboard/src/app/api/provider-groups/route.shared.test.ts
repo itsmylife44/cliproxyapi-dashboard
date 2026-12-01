@@ -4,7 +4,6 @@ vi.mock("server-only", () => ({}));
 
 vi.mock("@/lib/env", () => ({
   env: {
-    ALLOW_LOCAL_PROVIDER_URLS: false,
     DATABASE_URL: "postgres://",
     JWT_SECRET: "x",
     MANAGEMENT_API_KEY: "x",

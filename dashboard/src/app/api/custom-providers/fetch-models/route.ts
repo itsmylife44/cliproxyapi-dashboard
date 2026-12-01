@@ -10,7 +10,7 @@ import {
   describeOutboundUrlRejection,
   getFetchNetworkErrorMessage,
 } from "@/lib/security/outbound-url";
-import { getProviderUrlPolicy } from "@/lib/security/provider-url-policy";
+import { isUserAdmin } from "@/lib/auth/admin";
 import { apiError, Errors, ERROR_CODE } from "@/lib/errors";
 
 interface OpenAIModel {
@@ -46,10 +46,9 @@ export async function POST(request: NextRequest) {
 
     const normalizedBaseUrl = validated.baseUrl.replace(/\/+$/, "");
 
-    // SSRF protection: scheme allowlist, private/internal host block, DNS rebinding check
+    // SSRF protection: scheme allowlist, infrastructure/private host block, DNS check
     const urlCheck = await checkOutboundUrl(`${normalizedBaseUrl}/models`, {
-      ...(await getProviderUrlPolicy(session.userId)),
-      rejectQueryAndFragment: true,
+      allowPrivate: await isUserAdmin(session.userId),
     });
     if (!urlCheck.ok) {
       logger.warn(

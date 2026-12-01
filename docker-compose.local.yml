@@ -135,8 +135,6 @@ services:
       DOCKER_HOST: tcp://docker-proxy:2375
       DASHBOARD_URL: http://localhost:3000
       API_URL: http://localhost:8317
-      ALLOW_LOCAL_PROVIDER_URLS: ${ALLOW_LOCAL_PROVIDER_URLS:-false}
-      ALLOWED_LOCAL_PROVIDER_HOSTS: ${ALLOWED_LOCAL_PROVIDER_HOSTS:-}
     volumes:
       # Writable so the in-app updater can pin CLIPROXYAPI_IMAGE_TAG
       - ./.env:/opt/cliproxyapi/host.env

@@ -73,23 +73,6 @@ const envSchema = z.object({
     .regex(/^[0-9a-fA-F]{64}$/, "PROVIDER_ENCRYPTION_KEY must be a valid hex string")
     .optional()
     .describe("AES-256-GCM key for encrypting custom provider API keys. Generate with: openssl rand -hex 32"),
-
-  ALLOW_LOCAL_PROVIDER_URLS: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true")
-    .describe("Allow admins to point custom providers at localhost and RFC1918 addresses (self-hosted only). Cloud-metadata addresses remain blocked. Non-admins are limited to ALLOWED_LOCAL_PROVIDER_HOSTS."),
-
-  ALLOWED_LOCAL_PROVIDER_HOSTS: z
-    .string()
-    .default("")
-    .transform((v) =>
-      v
-        .split(",")
-        .map((h) => h.trim().toLowerCase())
-        .filter((h) => h.length > 0)
-    )
-    .describe("Comma-separated local hosts (host or host:port) that non-admin users may use for custom providers, e.g. host.docker.internal:11434"),
 });
 
 function parseEnv() {

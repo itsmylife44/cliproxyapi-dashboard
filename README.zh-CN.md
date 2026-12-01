@@ -84,13 +84,9 @@ cd cliproxyapi-dashboard
 
 ## 本地提供商（Ollama / LM Studio / llama.cpp）
 
-默认情况下，指向 `localhost` 或私有网络的自定义提供商地址会被拦截，以防止托管部署中的 SSRF（服务端请求伪造）。如需在自托管部署中启用这些地址：
+管理员无需额外配置即可将自定义提供商指向 `localhost` 或私有网络：使用本地基础地址创建自定义提供商即可。例如，在 Docker 容器内访问 Ollama 时使用 `http://host.docker.internal:11434/v1`；在容器外运行仪表盘时使用 `http://localhost:11434/v1`。API 密钥字段为可选项，提供商不要求密钥时可留空。
 
-1. 在 `infrastructure/.env` 中设置 `ALLOW_LOCAL_PROVIDER_URLS=true`。
-2. 重启仪表盘容器（`docker compose up -d dashboard`）。
-3. 使用本地基础地址创建自定义提供商。例如，在 Docker 容器内访问 Ollama 时使用 `http://host.docker.internal:11434/v1`；在容器外运行仪表盘时使用 `http://localhost:11434/v1`。API 密钥字段为可选项，提供商不要求密钥时可留空。
-
-无论该设置是否启用，云实例元数据地址（`169.254.169.254`、`100.100.100.200`）都会被拦截。
+非管理员用户拥有的提供商只能访问公网地址。对所有用户而言，链路本地地址和云实例元数据地址（`169.254.0.0/16`、`100.100.100.200`、`192.0.0.192`）以及本套服务自身的容器（`docker-proxy`、`postgres`、`dashboard`）始终被拦截，基础地址和代理地址都不能包含查询字符串（`?`）或片段（`#`）。
 
 ## Telegram 配额告警
 

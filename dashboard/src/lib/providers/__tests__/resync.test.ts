@@ -31,7 +31,7 @@ vi.mock("@/lib/providers/custom-provider-sync", () => ({
   ensureForceModelPrefix: (...args: unknown[]) => ensurePrefixMock(...args),
 }));
 
-vi.mock("@/lib/cache", () => ({ invalidateProxyModelsCache: vi.fn() }));
+vi.mock("@/lib/cache", () => ({ invalidateProviderSetCaches: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const validateMock = vi.fn();

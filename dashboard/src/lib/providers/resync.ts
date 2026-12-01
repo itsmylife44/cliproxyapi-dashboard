@@ -8,7 +8,7 @@ import {
 import { effectiveProviderPrefix } from "@/lib/providers/model-prefix";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { invalidateProxyModelsCache } from "@/lib/cache";
+import { invalidateProviderSetCaches } from "@/lib/cache";
 import { logger } from "@/lib/logger";
 
 export interface ResyncResult {
@@ -127,7 +127,7 @@ export async function resyncCustomProviders(userId?: string): Promise<ResyncResu
     }
   }
 
-  invalidateProxyModelsCache();
+  invalidateProviderSetCaches();
 
   const synced = results.filter(r => r.status === "ok").length;
   const skipped = results.filter(r => r.status === "skipped").length;

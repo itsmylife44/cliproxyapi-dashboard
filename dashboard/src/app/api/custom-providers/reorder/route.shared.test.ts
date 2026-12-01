@@ -27,7 +27,7 @@ vi.mock("@/lib/audit", () => ({
   logAuditAsync: vi.fn(),
 }));
 
-vi.mock("@/lib/cache", () => ({ invalidateProxyModelsCache: vi.fn() }));
+vi.mock("@/lib/cache", () => ({ invalidateProviderSetCaches: vi.fn() }));
 
 const adminMock = vi.fn<(userId?: string) => Promise<boolean>>(async () => false);
 vi.mock("@/lib/auth/admin", () => ({

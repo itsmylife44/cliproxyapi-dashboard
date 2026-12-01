@@ -17,7 +17,7 @@ vi.mock("@/lib/logger", () => ({
 
 vi.mock("@/lib/cache", () => ({
   invalidateUsageCaches: vi.fn(),
-  invalidateProxyModelsCache: vi.fn(),
+  invalidateProviderSetCaches: vi.fn(),
 }));
 
 vi.mock("@/lib/providers/management-api", () => ({

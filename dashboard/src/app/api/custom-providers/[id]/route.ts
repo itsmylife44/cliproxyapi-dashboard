@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { hashProviderKey } from "@/lib/providers/hash";
 import { encryptProviderKey, decryptProviderKey } from "@/lib/providers/encrypt";
 import { z } from "zod";
-import { invalidateProxyModelsCache } from "@/lib/cache";
+import { invalidateProviderSetCaches } from "@/lib/cache";
 import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
 import { env } from "@/lib/env";
 import { getManagementUrl } from "@/lib/management-url";
@@ -394,7 +394,7 @@ export async function DELETE(
             syncMessage = "Backend sync failed - provider deleted but may still work temporarily";
             logger.error({ statusCode: putRes.status }, "Failed to sync deleted custom provider to Management API");
           } else {
-            invalidateProxyModelsCache();
+            invalidateProviderSetCaches();
           }
         } else {
           await getRes.body?.cancel();

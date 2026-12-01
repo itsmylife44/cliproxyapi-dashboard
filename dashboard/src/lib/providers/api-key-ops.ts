@@ -5,7 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { hashProviderKey, maskProviderKey } from "./hash";
 import { PROVIDER, PROVIDER_ENDPOINT, type Provider } from "./constants";
 import { getMaxProviderKeysPerUser } from "./settings";
-import { invalidateUsageCaches, invalidateProxyModelsCache } from "@/lib/cache";
+import { invalidateUsageCaches, invalidateProviderSetCaches } from "@/lib/cache";
 import { isRecord } from "@/lib/utils";
 import {
   providerMutex,
@@ -203,7 +203,7 @@ export async function contributeKey(
     }
 
     invalidateUsageCaches();
-    invalidateProxyModelsCache();
+    invalidateProviderSetCaches();
 
     return {
       ok: true,
@@ -405,7 +405,7 @@ export async function removeKey(
     await prisma.providerKeyOwnership.delete({ where: { keyHash } });
 
     invalidateUsageCaches();
-    invalidateProxyModelsCache();
+    invalidateProviderSetCaches();
 
     return { ok: true };
   } catch (error) {
@@ -500,7 +500,7 @@ export async function removeKeyByAdmin(
       }
 
      invalidateUsageCaches();
-     invalidateProxyModelsCache();
+     invalidateProviderSetCaches();
 
      return { ok: true };
 } catch (error) {

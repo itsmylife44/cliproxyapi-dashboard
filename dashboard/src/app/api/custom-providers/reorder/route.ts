@@ -7,7 +7,7 @@ import { ReorderCustomProvidersSchema } from "@/lib/validation/schemas";
 import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
 import { env } from "@/lib/env";
 import { getManagementUrl } from "@/lib/management-url";
-import { invalidateProxyModelsCache } from "@/lib/cache";
+import { invalidateProviderSetCaches } from "@/lib/cache";
 import { logger } from "@/lib/logger";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { z } from "zod";
@@ -153,7 +153,7 @@ export async function PUT(request: NextRequest) {
             await putRes.body?.cancel();
             syncStatus = "failed";
           } else {
-            invalidateProxyModelsCache();
+            invalidateProviderSetCaches();
           }
         }
       } catch (syncError) {

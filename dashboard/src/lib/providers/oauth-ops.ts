@@ -4,7 +4,7 @@ import { logger } from "@/lib/logger";
 import { Prisma } from "@/generated/prisma/client";
 import { canonicalizeOAuthProvider, type OAuthProvider } from "./constants";
 import { normalizeImportedOAuthCredential } from "./oauth-import-normalization";
-import { invalidateUsageCaches, invalidateProxyModelsCache } from "@/lib/cache";
+import { invalidateUsageCaches, invalidateProviderSetCaches } from "@/lib/cache";
 import { isRecord } from "@/lib/utils";
 import {
   fetchWithTimeout,
@@ -188,7 +188,7 @@ export async function importOAuthCredential(
         "importOAuthCredential: uploaded but could not find file to claim ownership"
       );
       invalidateUsageCaches();
-      invalidateProxyModelsCache();
+      invalidateProviderSetCaches();
       return { ok: true, accountName: fileName };
     }
 
@@ -203,7 +203,7 @@ export async function importOAuthCredential(
         },
       });
       invalidateUsageCaches();
-      invalidateProxyModelsCache();
+      invalidateProviderSetCaches();
       return { ok: true, id: ownership.id, accountName: claimedAccountName };
     } catch (e) {
       if (

@@ -121,8 +121,11 @@ export function invalidateUsageCaches(): void {
   usageCache.invalidatePattern(/^usage:/);
 }
 
-export function invalidateProxyModelsCache(): void {
+/** Clears everything derived from the proxy's provider set: model list and quota accounts. */
+export function invalidateProviderSetCaches(): void {
   proxyModelsCache.invalidatePattern(/^proxy-models:/);
+  quotaCache.invalidateAll();
+  quotaAccountCache.invalidateAll();
 }
 
 export function invalidateQuotaHistoryCaches(authIndices?: string[]): void {

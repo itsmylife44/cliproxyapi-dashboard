@@ -33,7 +33,7 @@ vi.mock("@/lib/audit", () => ({
   logAuditAsync: vi.fn(),
 }));
 
-vi.mock("@/lib/cache", () => ({ invalidateProxyModelsCache: vi.fn() }));
+vi.mock("@/lib/cache", () => ({ invalidateProviderSetCaches: vi.fn() }));
 vi.mock("@/lib/providers/hash", () => ({ hashProviderKey: vi.fn(() => "hash") }));
 vi.mock("@/lib/providers/encrypt", () => ({
   encryptProviderKey: vi.fn(() => "enc"),

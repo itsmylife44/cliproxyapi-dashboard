@@ -2,7 +2,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { getManagementUrl } from "@/lib/management-url";
 import { logger } from "@/lib/logger";
-import { invalidateProxyModelsCache } from "@/lib/cache";
+import { invalidateProviderSetCaches } from "@/lib/cache";
 
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -141,7 +141,7 @@ export async function syncCustomProviderToProxy(
       };
     }
 
-    invalidateProxyModelsCache();
+    invalidateProviderSetCaches();
 
     return {
       syncStatus: "ok"
@@ -204,7 +204,7 @@ export async function removeCustomProvidersFromProxy(providerIds: string[]): Pro
       return { syncStatus: "failed", syncMessage: "Backend removal failed" };
     }
 
-    invalidateProxyModelsCache();
+    invalidateProviderSetCaches();
     logger.warn({ providerIds: [...toRemove] }, "Removed custom providers with unsafe URLs from CLIProxyAPI");
     return { syncStatus: "ok" };
   } catch (err) {

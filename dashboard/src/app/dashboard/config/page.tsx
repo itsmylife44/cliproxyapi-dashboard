@@ -477,14 +477,14 @@ export default function ConfigPage() {
             {t('failedToLoadDescription')}
           </p>
           <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
-            <Button onClick={fetchConfig} className="px-2.5 py-1 text-xs">
+            <Button onClick={() => void fetchConfig()} size="sm">
               {t('retryButton')}
             </Button>
             <Button
               variant="danger"
               onClick={handleEmergencyProxyReset}
               disabled={resettingProxy}
-              className="px-2.5 py-1 text-xs"
+              size="sm"
             >
               {resettingProxy ? t('resetting') : t('emergencyClearProxy')}
             </Button>
@@ -510,12 +510,12 @@ export default function ConfigPage() {
               <span className="size-1.5 rounded-full bg-amber-400"></span>
               {t('unsavedChanges')}
             </span>
-            <Button variant="ghost" onClick={handleDiscard} disabled={saving} className="px-2.5 py-1 text-xs">
+            <Button variant="ghost" onClick={handleDiscard} disabled={saving} size="sm">
               {t('discardChanges')}
             </Button>
           </>
         )}
-        <Button onClick={handleSave} disabled={saving || !hasUnsavedChanges} className="px-2.5 py-1 text-xs">
+        <Button onClick={handleSave} disabled={saving || !hasUnsavedChanges} size="sm">
           {saving ? t('saving') : t('saveChanges')}
         </Button>
         </div>

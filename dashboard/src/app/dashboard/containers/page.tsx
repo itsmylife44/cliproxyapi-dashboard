@@ -260,7 +260,7 @@ export default function ContainersPage() {
                             variant={getActionVariant(action)}
                             onClick={() => confirmAction(container.name, container.displayName, action)}
                             disabled={isActionLoading}
-                            className="px-2.5 py-1 text-xs"
+                            size="sm"
                           >
                             {isActionLoading ? getActionLoadingText(action) : action}
                           </Button>
@@ -268,7 +268,7 @@ export default function ContainersPage() {
                         <Button
                           variant="ghost"
                           onClick={() => handleViewLogs(container.name)}
-                          className="px-2.5 py-1 text-xs"
+                          size="sm"
                         >
                           {t('logsButton')}
                         </Button>
@@ -289,7 +289,7 @@ export default function ContainersPage() {
                   <Button
                     variant="ghost"
                     onClick={handleRefreshLogs}
-                    className="px-3 py-1 text-xs"
+                    size="sm"
                     disabled={logsLoading}
                   >
                     {logsLoading ? t('logsLoading') : t('refreshButton')}
@@ -297,7 +297,7 @@ export default function ContainersPage() {
                   <Button
                     variant="ghost"
                     onClick={handleCloseLogs}
-                    className="px-3 py-1 text-xs"
+                    size="sm"
                   >
                     {t('closeButton')}
                   </Button>

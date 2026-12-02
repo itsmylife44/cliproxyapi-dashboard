@@ -68,8 +68,10 @@ Open **http://localhost:3000** → create admin account → done.
 - **API Key Management** — Create, revoke, and track API keys with per-user ownership
 - **User Management** — Admins create, edit, and delete users and grant admin rights
 - **Real-time Monitoring** — Live log streaming, container health, and service management
-- **Quota Tracking** — Rate limits and usage per provider (Claude, Codex incl. per-model and code review limits, Kimi, GitHub Copilot, Antigravity and Gemini per model)
-  Shared quota windows estimate full-window value from the combined usage mix. Each model's projected cost is its contribution at that same mix, not a separate quota estimate.
+- **Quota Tracking, Auto-Prime & Auto-Reset** — Rate limits and usage per provider (Claude, Codex incl. per-model and code review limits, Kimi, GitHub Copilot, Antigravity and Gemini per model)
+  - Shared quota windows estimate full-window value from the combined usage mix, with per-model API cost estimates and historical charts pinned with reset/prime events.
+  - **Auto-Prime** starts idle quota windows automatically once a window resets so countdowns never sit unused.
+  - **Auto-Reset** redeems banked Claude/Codex reset credits automatically using per-account short-term and long-term remaining % and reset-time-left rules (plus an interactive manual reset advisor showing credit count and expiry).
 - **Telegram Quota Alerts** — Automatic notifications when OAuth quota drops below threshold (configurable providers, check interval, and cooldown)
 - **Usage Analytics** — Request counts, provider breakdown, model stats, error rates, estimated cost per model and provider
 - **Oh-My-Open-Agent Variant Toggle** — Choose between [oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent) (11 agents + 9 categories) and [oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim) (7 agents, lower tokens, fallback chains) with per-agent model/skills configuration
@@ -150,7 +152,7 @@ Each variant has its own config file (`oh-my-openagent.json` / `oh-my-opencode-s
 
 <p align="center">
   <img src="docs/screenshots/quota.png" alt="Quota Management" width="700">
-  <br><em>Quota Management — track rate limits with Telegram alerts</em>
+  <br><em>Quota Management — track rate limits, history, Auto-Prime, Auto-Reset rules, and alerts</em>
 </p>
 
 <p align="center">

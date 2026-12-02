@@ -229,7 +229,7 @@ export function DeployDashboard() {
         </Button>
         <Button
           variant="ghost"
-          onClick={fetchStatus}
+          onClick={() => void fetchStatus()}
           disabled={deploying}
         >
           {t('buttonRefreshStatus')}

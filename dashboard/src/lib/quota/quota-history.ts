@@ -42,7 +42,8 @@ export interface AccountQuotaHistoryResponse {
       estimatedFullWindowUsd: number | null;
       previousEstimatedFullWindowUsd: number | null;
       estimatedRemainingUsd: number | null;
-      modelCostContributions: Array<{ modelId: string; projectedUsd: number }>;
+      /** API cost of a full window spent on one model alone; models burn quota at different rates per dollar. */
+      modelFullWindowUsd: Array<{ modelId: string; fullWindowUsd: number }>;
     }
   >;
   /** Credit resets and primes the dashboard performed, oldest first. */
@@ -156,16 +157,14 @@ function isQualifyingDepletion(delta: number, usageUsd: number): boolean {
 interface CalibrationAccumulator {
   currentDelta: number;
   currentUsd: number;
-  currentModelUsd: Map<string, number> | null;
-  lastQualifying: { fullUsd: number; delta: number; usageUsd: number; modelUsd: ReadonlyMap<string, number> | null } | null;
+  lastQualifying: { fullUsd: number; delta: number; usageUsd: number } | null;
   priorQualifyingFullUsd: number | null;
 }
 
-function createAccumulator(includeModelCosts: boolean): CalibrationAccumulator {
+function createAccumulator(): CalibrationAccumulator {
   return {
     currentDelta: 0,
     currentUsd: 0,
-    currentModelUsd: includeModelCosts ? new Map() : null,
     lastQualifying: null,
     priorQualifyingFullUsd: null,
   };
@@ -178,13 +177,10 @@ function finalizeAccumulatorWindow(acc: CalibrationAccumulator): void {
       fullUsd: acc.currentUsd / acc.currentDelta,
       delta: acc.currentDelta,
       usageUsd: acc.currentUsd,
-      modelUsd: acc.currentModelUsd,
     };
-    if (acc.currentModelUsd) acc.currentModelUsd = new Map();
   }
   acc.currentDelta = 0;
   acc.currentUsd = 0;
-  acc.currentModelUsd?.clear();
 }
 
 function readAccumulatorEstimate(acc: CalibrationAccumulator) {
@@ -205,13 +201,54 @@ function readAccumulatorEstimate(acc: CalibrationAccumulator) {
   };
 }
 
-function readModelCostContributions(acc: CalibrationAccumulator): AccountQuotaHistoryResponse["windows"][string]["modelCostContributions"] {
-  const currentQualifies = isQualifyingDepletion(acc.currentDelta, acc.currentUsd);
-  const modelUsd = currentQualifies ? acc.currentModelUsd : acc.lastQualifying?.modelUsd;
-  const delta = currentQualifies ? acc.currentDelta : acc.lastQualifying?.delta;
-  if (!modelUsd || !delta) return [];
-  return Array.from(modelUsd, ([modelId, usd]) => ({ modelId, projectedUsd: usd / delta }))
-    .sort((a, b) => b.projectedUsd - a.projectedUsd || a.modelId.localeCompare(b.modelId));
+/** One observed quota drop and the priced spend per model that caused it. */
+type DepletionSegment = { drop: number; modelUsd: ReadonlyMap<string, number> };
+
+const FIT_MAX_SWEEPS = 500;
+const FIT_TOLERANCE = 1e-12;
+
+/**
+ * Fits each model's quota use per dollar so that every segment's drop ≈ Σ spend × rate
+ * (non-negative least squares by coordinate descent), then reports 1 / rate as that model's full window.
+ * A model needs MIN_OBSERVED_DELTA of fitted quota use before it gets an estimate.
+ */
+function fitModelFullWindowUsd(segments: readonly DepletionSegment[]): AccountQuotaHistoryResponse["windows"][string]["modelFullWindowUsd"] {
+  const modelIds = Array.from(new Set(segments.flatMap((segment) => Array.from(segment.modelUsd.keys()))));
+  const n = modelIds.length;
+  if (n === 0) return [];
+  const index = new Map(modelIds.map((id, i) => [id, i]));
+  const gram = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  const target = new Array<number>(n).fill(0);
+  const totalUsd = new Array<number>(n).fill(0);
+  for (const { drop, modelUsd } of segments) {
+    const row = Array.from(modelUsd, ([id, usd]) => [index.get(id)!, usd] as const);
+    for (const [i, usdI] of row) {
+      totalUsd[i]! += usdI;
+      target[i]! += usdI * drop;
+      for (const [j, usdJ] of row) gram[i]![j]! += usdI * usdJ;
+    }
+  }
+
+  const rate = new Array<number>(n).fill(0);
+  for (let sweep = 0; sweep < FIT_MAX_SWEEPS; sweep++) {
+    let maxChange = 0;
+    for (let i = 0; i < n; i++) {
+      const diagonal = gram[i]![i]!;
+      if (diagonal <= 0) continue;
+      let residual = target[i]!;
+      for (let j = 0; j < n; j++) if (j !== i) residual -= gram[i]![j]! * rate[j]!;
+      const next = Math.max(0, residual / diagonal);
+      maxChange = Math.max(maxChange, Math.abs(next - rate[i]!));
+      rate[i] = next;
+    }
+    if (maxChange < FIT_TOLERANCE) break;
+  }
+
+  return modelIds
+    .flatMap((modelId, i) =>
+      isQualifyingDepletion(rate[i]! * totalUsd[i]!, totalUsd[i]!) ? [{ modelId, fullWindowUsd: 1 / rate[i]! }] : []
+    )
+    .sort((a, b) => b.fullWindowUsd - a.fullWindowUsd || a.modelId.localeCompare(b.modelId));
 }
 
 /**
@@ -224,15 +261,17 @@ function calibrateSeries(
   series: SnapshotRow[],
   precomputedUsage: PrecomputedUsage[],
   matchesUsage: (rec: PrecomputedUsage) => boolean,
-  includeModelCosts = false
+  trackModels = false
 ): {
   windowAcc: CalibrationAccumulator;
   windowTimeline: EstimateTimeline;
+  segments: DepletionSegment[];
 } {
-  const windowAcc = createAccumulator(includeModelCosts);
+  const windowAcc = createAccumulator();
   const windowTimeline: EstimateTimeline = new Array(series.length).fill(null);
+  const segments: DepletionSegment[] = [];
   let pendingUsd = 0;
-  const pendingModelUsd = includeModelCosts ? new Map<string, number>() : null;
+  const pendingModelUsd = trackModels ? new Map<string, number>() : null;
   let pendingHasUnpriced = false;
   let usageIndex = 0;
   let lowestRemaining = series[0]!.remaining;
@@ -283,11 +322,7 @@ function calibrateSeries(
         if (!pendingHasUnpriced && pendingUsd > 0) {
           windowAcc.currentDelta += drop;
           windowAcc.currentUsd += pendingUsd;
-          if (pendingModelUsd && windowAcc.currentModelUsd) {
-            for (const [modelId, usd] of pendingModelUsd) {
-              windowAcc.currentModelUsd.set(modelId, (windowAcc.currentModelUsd.get(modelId) ?? 0) + usd);
-            }
-          }
+          if (pendingModelUsd) segments.push({ drop, modelUsd: new Map(pendingModelUsd) });
         }
         resetPending();
       } else if (pendingHasUnpriced && (current.remaining < previous.remaining || intervalCount === 0)) {
@@ -300,7 +335,7 @@ function calibrateSeries(
     }
   }
 
-  return { windowAcc, windowTimeline };
+  return { windowAcc, windowTimeline, segments };
 }
 
 function buildModelSeriesPoints(
@@ -422,7 +457,7 @@ function computeQuotaHistoryForAccount(
 
   for (const [groupId, series] of windowSnapshotsByGroup) {
     const latest = series[series.length - 1]!;
-    const { windowAcc, windowTimeline } = calibrateSeries(
+    const { windowAcc, windowTimeline, segments } = calibrateSeries(
       series,
       precomputedUsage,
       (rec) => usageMatchesWindow(rec.model, latest.usageModels),
@@ -436,7 +471,7 @@ function computeQuotaHistoryForAccount(
       estimatedFullWindowUsd: windowEst.estimatedFullWindowUsd,
       previousEstimatedFullWindowUsd: windowEst.previousEstimatedFullWindowUsd,
       estimatedRemainingUsd: windowRemainingUsd,
-      modelCostContributions: readModelCostContributions(windowAcc),
+      modelFullWindowUsd: fitModelFullWindowUsd(segments),
     };
 
     models.push(
@@ -492,7 +527,7 @@ export function redactQuotaHistoryValuation(
       estimatedFullWindowUsd: null,
       previousEstimatedFullWindowUsd: null,
       estimatedRemainingUsd: null,
-      modelCostContributions: [],
+      modelFullWindowUsd: [],
     };
   }
 

@@ -859,8 +859,8 @@
     "noHistoryYet": "暂无配额历史记录。",
     "quotaHistoryTitle": "配额历史",
     "estFullWindowLabel": "预估整窗价值",
-    "projectedModelCostLabel": "此模型组合下的整窗费用",
-    "quotaEstimateNote": "按观测到的模型组合，将可计价的用量推算至整个窗口。只有观测到至少 2% 的配额消耗时，才会给出估值。",
+    "modelFullWindowLabel": "整窗仅用此模型",
+    "quotaEstimateNote": "将有价格的使用量推算至整个窗口。各模型数值按其每美元消耗配额的速度拟合得出。至少需要观测到 2% 的配额消耗。",
     "estRemainingLabel": "预估剩余价值",
     "modelColumnLabel": "模型",
     "autoRefreshBadge": "自动 · 60秒",
@@ -881,9 +881,6 @@
       "nextRefill": "下次恢复"
     },
     "autoResetToggle": "自动重置",
-    "autoResetWhenLabel": "触发条件",
-    "autoReset5hLabel": "5 小时剩余配额 ≤",
-    "autoResetWeeklyLabel": "每周剩余配额 ≤",
     "autoResetCreditsCount": "{count} 次可用",
     "autoResetNowButton": "立即重置",
     "autoResetSaveFailed": "保存自动重置设置失败",
@@ -899,7 +896,14 @@
       "unavailable": "无法获取",
       "openDashboard": "打开仪表盘"
     },
-    "autoResetDaysLeftLabel": "距周配额重置 ≥"
+    "autoResetConfigureButton": "配置",
+    "autoResetShortTermTitle": "短期窗口",
+    "autoResetLongTermTitle": "长期窗口",
+    "autoResetRemainingLabel": "剩余 ≤",
+    "autoResetTimeLeftLabel": "距重置剩余 ≥",
+    "autoResetAnyHint": "0 = 不限",
+    "autoResetRuleHint": "当所有生效窗口同时满足条件时自动使用一次重置额度（10 分钟冷却）。",
+    "autoResetLastStatus": "上次尝试：{status}"
   },
   "usage": {
     "pageTitle": "用量",

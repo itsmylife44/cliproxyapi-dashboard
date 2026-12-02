@@ -376,10 +376,10 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-[var(--text-muted)]">{t("customSectionDescription")}</p>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={() => setShowGroupModal(true)} className="px-2.5 py-1 text-xs">
+            <Button variant="secondary" onClick={() => setShowGroupModal(true)} size="sm">
               {t("manageGroupsButton")}
             </Button>
-            <Button onClick={() => setShowCustomProviderModal(true)} className="px-2.5 py-1 text-xs">
+            <Button onClick={() => setShowCustomProviderModal(true)} size="sm">
               {t("addCustomProviderButton")}
             </Button>
           </div>

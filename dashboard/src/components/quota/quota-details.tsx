@@ -1,10 +1,13 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ChevronIcon } from "@/components/ui/icons";
+import { Pagination } from "@/components/ui/pagination";
 import { HelpButton } from "@/components/ui/tooltip";
 import { AccountQuotaHistory, prefetchAccountQuotaHistory } from "@/components/quota/account-quota-history";
 import { AutoPrimeHelp } from "@/components/quota/auto-prime-help";
@@ -14,7 +17,14 @@ import { isShortTermQuotaWindow } from "@/lib/quota-window-classification";
 import { headlineQuotaWindows } from "@/lib/quota/headline";
 import { canonicalizeQuotaProvider } from "@/lib/quota/query-state";
 import { maskEmail } from "@/lib/mask-email";
-import { isAutoResetSupportedProvider, normalizeAutoResetRule, primeableWindows, type AutoResetCreditSummary, type AutoResetRule } from "@/lib/quota/auto-reset-rules";
+import {
+  isAutoResetSupportedProvider,
+  normalizeAutoResetRule,
+  primeableWindows,
+  type AutoResetCreditSummary,
+  type AutoResetRule,
+  type AutoResetRulePatch,
+} from "@/lib/quota/auto-reset-rules";
 import {
   enrichModelFirstGroup,
   isModelFirstAccount,
@@ -28,14 +38,36 @@ import {
 type QuotaTranslations = ReturnType<typeof useTranslations<"quota">>;
 type CapacityWindow = { group: QuotaGroup; percent: number };
 const DEFAULT_RESET_RULE = normalizeAutoResetRule(null);
-const RESET_RULE_FIELDS = [
-  { key: "fiveHourThresholdPct", label: "autoReset5hLabel", max: 100, unit: "%" },
-  { key: "weeklyThresholdPct", label: "autoResetWeeklyLabel", max: 100, unit: "%" },
-  { key: "minWeeklyDaysLeft", label: "autoResetDaysLeftLabel", max: 7, unit: "d" },
+const RESET_WINDOW_SECTIONS = [
+  {
+    id: "short",
+    titleKey: "autoResetShortTermTitle",
+    pctKey: "shortTermThresholdPct",
+    timeKey: "minShortTermHoursLeft",
+    timeMax: 24,
+    timeUnit: "h",
+  },
+  {
+    id: "long",
+    titleKey: "autoResetLongTermTitle",
+    pctKey: "longTermThresholdPct",
+    timeKey: "minLongTermDaysLeft",
+    timeMax: 7,
+    timeUnit: "d",
+  },
 ] as const;
 const HOURS_PER_DAY = 24;
 const SECONDS_PER_HOUR = 3600;
 const WEEK_DAYS = 7;
+
+function summarizeResetRule(rule: AutoResetRule, t: QuotaTranslations): string {
+  const parts: string[] = [];
+  const shortTime = rule.minShortTermHoursLeft > 0 ? `, ≥${rule.minShortTermHoursLeft}h` : "";
+  const longTime = rule.minLongTermDaysLeft > 0 ? `, ≥${rule.minLongTermDaysLeft}d` : "";
+  parts.push(`${t("shortTermLabel")} ≤${rule.shortTermThresholdPct}%${shortTime}`);
+  parts.push(`${t("longTermLabel")} ≤${rule.longTermThresholdPct}%${longTime}`);
+  return parts.join(" · ");
+}
 
 function getCapacityWindows(account: QuotaAccount) {
   const groups = headlineQuotaWindows(account.groups ?? []);
@@ -160,10 +192,7 @@ interface QuotaDetailsProps {
   autoResetRules?: Record<string, AutoResetRule>;
   autoResetCredits?: Record<string, AutoResetCreditSummary>;
   autoResetBusy?: Record<string, "checking" | "resetting" | null>;
-  onUpdateAutoReset?: (
-    authIndex: string,
-    patch: Pick<AutoResetRule, "enabled" | "prime" | "fiveHourThresholdPct" | "weeklyThresholdPct" | "minWeeklyDaysLeft">
-  ) => void;
+  onUpdateAutoReset?: (authIndex: string, patch: AutoResetRulePatch) => void;
   onCheckResetCredits?: (authIndex: string) => void;
   onManualReset?: (authIndex: string) => void;
 }
@@ -191,6 +220,7 @@ export function QuotaDetails({
   const t = useTranslations("quota");
   const [pendingManualReset, setPendingManualReset] = useState<PendingManualReset | null>(null);
   const [primeHelpOpen, setPrimeHelpOpen] = useState(false);
+  const [expandedResetConfigs, setExpandedResetConfigs] = useState<Record<string, boolean>>({});
 
   const maskedAccountCounts = new Map<string, number>();
   for (const account of filteredAccounts) {
@@ -360,9 +390,7 @@ export function QuotaDetails({
                         )}
                         {canExpand && <span className="col-start-2 row-start-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] sm:col-start-3">
                           <span id={`quota-toggle-${account.auth_index}`}>{isRowExpanded ? tCommon("close") : t("accountDetailsButton")}</span>
-                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={cn("size-4 shrink-0 motion-safe:transition-transform", isRowExpanded && "rotate-180")}>
-                            <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
+                          <ChevronIcon expanded={Boolean(isRowExpanded)} />
                         </span>}
                       </button>
 
@@ -386,82 +414,140 @@ export function QuotaDetails({
                               <span className="text-[var(--text-muted)]">{t("autoPrimeSummary")}</span>
                             </div>
                           )}
-                          {resetSupported && onUpdateAutoReset && (
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--surface-border)] bg-[var(--surface-muted)]/35 px-3 py-2 text-xs">
-                              <div className="flex flex-wrap items-center gap-3 text-[var(--text-secondary)]">
-                                <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                                  <input
-                                    type="checkbox"
-                                    checked={rule.enabled}
-                                    disabled={isBusy}
-                                    onChange={(e) => onUpdateAutoReset(account.auth_index, { ...rule, enabled: e.target.checked })}
-                                    className="h-3.5 w-3.5 rounded border-[var(--surface-border)] accent-[var(--accent)]"
-                                  />
-                                  <span>{t("autoResetToggle")}</span>
-                                </label>
+                          {resetSupported && onUpdateAutoReset && (() => {
+                            const isConfigOpen = Boolean(expandedResetConfigs[account.auth_index]);
+                            const toggleConfig = () =>
+                              setExpandedResetConfigs((prev) => ({ ...prev, [account.auth_index]: !prev[account.auth_index] }));
 
-                                {rule.enabled && (
+                            return (
+                              <div className="rounded-md border border-[var(--surface-border)] bg-[var(--surface-muted)]/35 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                                  <div className="flex flex-wrap items-center gap-3 text-[var(--text-secondary)]">
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                                      <input
+                                        type="checkbox"
+                                        checked={rule.enabled}
+                                        disabled={isBusy}
+                                        onChange={(e) => onUpdateAutoReset(account.auth_index, { ...rule, enabled: e.target.checked })}
+                                        className="h-3.5 w-3.5 rounded border-[var(--surface-border)] accent-[var(--accent)]"
+                                      />
+                                      <span>{t("autoResetToggle")}</span>
+                                    </label>
+                                    {rule.enabled && (
+                                      <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                                        {summarizeResetRule(rule, t)}
+                                      </span>
+                                    )}
+                                  </div>
+
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-[var(--text-muted)]">{t("autoResetWhenLabel")}</span>
-                                    {RESET_RULE_FIELDS.map(({ key, label, max, unit }, index) => (
-                                      <Fragment key={key}>
-                                        {index > 0 && <span className="text-[var(--text-muted)]">&amp;</span>}
-                                        <label className="inline-flex items-center gap-1">
-                                          <span>{t(label)}</span>
-                                          <input
-                                            type="number"
-                                            min={0}
-                                            max={max}
-                                            disabled={isBusy}
-                                            value={rule[key]}
-                                            onChange={(e) => onUpdateAutoReset(account.auth_index,
-                                              normalizeAutoResetRule({ ...rule, [key]: Number(e.target.value) })
-                                            )}
-                                            className="glass-input w-12 rounded px-1 py-0.5 text-center text-xs tabular-nums"
-                                          />
-                                          <span>{unit}</span>
-                                        </label>
-                                      </Fragment>
-                                    ))}
+                                    {isCheckingCredits ? (
+                                      <span className="text-[11px] text-[var(--text-muted)]">
+                                        {t("checkingCreditsStatus")}
+                                      </span>
+                                    ) : creditSummary ? (
+                                      <span className="rounded-full border border-[var(--surface-border)] bg-[var(--surface-base)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                                        {creditSummary.error ?? (availableCredits === null ? t("unknown") : t("autoResetCreditsCount", { count: availableCredits }))}
+                                      </span>
+                                    ) : null}
+                                    <Button
+                                      variant="outline"
+                                      size="xs"
+                                      aria-expanded={isConfigOpen}
+                                      onClick={toggleConfig}
+                                      className="inline-flex items-center gap-1"
+                                    >
+                                      <span>{t("autoResetConfigureButton")}</span>
+                                      <ChevronIcon expanded={isConfigOpen} className="size-3" />
+                                    </Button>
+                                    {onCheckResetCredits && (
+                                      <Button
+                                        variant="outline"
+                                        size="xs"
+                                        disabled={isBusy}
+                                        onClick={() => onCheckResetCredits(account.auth_index)}
+                                      >
+                                        {t("refreshButton")}
+                                      </Button>
+                                    )}
+                                    {onManualReset && windows && (
+                                      <Button
+                                        variant="success"
+                                        size="xs"
+                                        disabled={isBusy || availableCredits === 0}
+                                        onClick={() => setPendingManualReset(buildManualResetPreview(
+                                          account.auth_index, accountLabels.get(account.auth_index) ?? account.provider, windows, t
+                                        ))}
+                                      >
+                                        {isResettingNow ? t("resettingStatus") : t("autoResetNowButton")}
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {isConfigOpen && (
+                                  <div className="space-y-3 border-t border-[var(--surface-border)] bg-[var(--surface-base)]/60 px-3 py-3">
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                      {RESET_WINDOW_SECTIONS.map(({ id, titleKey, pctKey, timeKey, timeMax, timeUnit }) => (
+                                        <div key={id} className="space-y-2 rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] p-3">
+                                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                                            {t(titleKey)}
+                                          </div>
+                                          <div className="space-y-2">
+                                            <label className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                                              <span>{t("autoResetRemainingLabel")}</span>
+                                              <span className="inline-flex items-center gap-1">
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  max={100}
+                                                  disabled={isBusy}
+                                                  value={rule[pctKey]}
+                                                  onChange={(e) => onUpdateAutoReset(account.auth_index,
+                                                    normalizeAutoResetRule({ ...rule, [pctKey]: Number(e.target.value) })
+                                                  )}
+                                                  className="glass-input w-16 rounded px-2 py-1 text-center text-xs tabular-nums"
+                                                />
+                                                <span className="w-4 text-[var(--text-muted)]">%</span>
+                                              </span>
+                                            </label>
+                                            <label className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                                              <span>
+                                                {t("autoResetTimeLeftLabel")}{" "}
+                                                <span className="text-[10px] text-[var(--text-muted)]">({t("autoResetAnyHint")})</span>
+                                              </span>
+                                              <span className="inline-flex items-center gap-1">
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  max={timeMax}
+                                                  disabled={isBusy}
+                                                  value={rule[timeKey]}
+                                                  onChange={(e) => onUpdateAutoReset(account.auth_index,
+                                                    normalizeAutoResetRule({ ...rule, [timeKey]: Number(e.target.value) })
+                                                  )}
+                                                  className="glass-input w-16 rounded px-2 py-1 text-center text-xs tabular-nums"
+                                                />
+                                                <span className="w-4 text-[var(--text-muted)]">{timeUnit}</span>
+                                              </span>
+                                            </label>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                                      <span>{t("autoResetRuleHint")}</span>
+                                      {rule.lastStatus && (
+                                        <span className="tabular-nums">
+                                          {t("autoResetLastStatus", { status: rule.lastStatus })}
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
                                 )}
                               </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                {isCheckingCredits ? (
-                                  <span className="text-[11px] text-[var(--text-muted)]">
-                                    {t("checkingCreditsStatus")}
-                                  </span>
-                                ) : creditSummary ? (
-                                  <span className="rounded-full border border-[var(--surface-border)] bg-[var(--surface-base)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
-                                    {creditSummary.error ?? (availableCredits === null ? t("unknown") : t("autoResetCreditsCount", { count: availableCredits }))}
-                                  </span>
-                                ) : null}
-                                {onCheckResetCredits && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => onCheckResetCredits(account.auth_index)}
-                                    className="rounded border border-[var(--surface-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-45"
-                                  >
-                                    {t("refreshButton")}
-                                  </button>
-                                )}
-                                {onManualReset && windows && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy || availableCredits === 0}
-                                    onClick={() => setPendingManualReset(buildManualResetPreview(
-                                      account.auth_index, accountLabels.get(account.auth_index) ?? account.provider, windows, t
-                                    ))}
-                                    className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-45 dark:text-emerald-400"
-                                  >
-                                    {isResettingNow ? t("resettingStatus") : t("autoResetNowButton")}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
+                            );
+                          })()}
                           {account.error && <p className="mb-2 break-all text-xs text-rose-600">{account.error}</p>}
                           {section.modelFirstView && accountSummary && (
                             <div className="mb-2 flex flex-wrap gap-3 text-[11px] text-[var(--text-muted)]">
@@ -527,30 +613,15 @@ export function QuotaDetails({
         </div>
       )}
 
-      {totalPages > 1 && filteredAccounts.length > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-xs text-[var(--text-muted)]">
-            {t("pageOf", { page: currentPage, total: totalPages })}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              disabled={currentPage <= 1}
-              className="rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] px-3 py-1 text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {t("previous")}
-            </button>
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
-              disabled={currentPage >= totalPages}
-              className="rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] px-3 py-1 text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {t("next")}
-            </button>
-          </div>
-        </div>
+      {filteredAccounts.length > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          summary={t("pageOf", { page: currentPage, total: totalPages })}
+          previousLabel={t("previous")}
+          nextLabel={t("next")}
+        />
       )}
 
       <AutoPrimeHelp isOpen={primeHelpOpen} onClose={() => setPrimeHelpOpen(false)} />

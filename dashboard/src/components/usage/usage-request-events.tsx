@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 import { formatCompact } from "@/components/ui/chart-theme";
 import {
   calculateRequestCost,
@@ -350,16 +351,17 @@ export function UsageRequestEvents({ events, isAdmin, livePricing }: UsageReques
         position === "bottom" ? "justify-center pt-2" : "justify-end"
       }`}
     >
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="icon"
         onClick={() => goToPage(activePage - 1)}
         disabled={activePage <= 1}
         aria-label={t("previous")}
         title={t("previous")}
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-7 w-7"
       >
         &lt;
-      </button>
+      </Button>
       <div className="inline-flex items-center gap-1.5 text-xs tabular-nums text-[var(--text-muted)]">
         <input
           type="text"
@@ -382,16 +384,17 @@ export function UsageRequestEvents({ events, isAdmin, livePricing }: UsageReques
         <span>/</span>
         <span className="font-medium text-[var(--text-secondary)]">{totalPages}</span>
       </div>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="icon"
         onClick={() => goToPage(activePage + 1)}
         disabled={activePage >= totalPages}
         aria-label={t("next")}
         title={t("next")}
-        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-7 w-7"
       >
         &gt;
-      </button>
+      </Button>
     </div>
   );
 

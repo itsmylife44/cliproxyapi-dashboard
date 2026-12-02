@@ -288,8 +288,8 @@ describe("quota history multi-account batching and valuation", () => {
     usageFindMany.mockResolvedValueOnce(usage);
     const history = await getAccountQuotaHistory("rolling", TEST_PRICING);
     expect(history.windows[groupId]?.estimatedFullWindowUsd).toBeCloseTo(10);
-    expect(history.windows[groupId]?.modelCostContributions).toEqual([
-      { modelId: "gpt-6.1-sol", projectedUsd: expect.closeTo(10) },
+    expect(history.windows[groupId]?.modelFullWindowUsd).toEqual([
+      { modelId: "gpt-6.1-sol", fullWindowUsd: expect.closeTo(10) },
     ]);
   });
 
@@ -311,29 +311,27 @@ describe("quota history multi-account batching and valuation", () => {
     expect(history.windows["gemini-5h"]?.estimatedRemainingUsd).toBeCloseTo(5);
   });
 
-  it("extrapolates the shared window from the whole usage mix without assigning its quota to a model", async () => {
+  it("prices a full window per model from how fast each model drains the shared quota per dollar", async () => {
     const reset = new Date("2026-11-20T15:00:00Z");
     const at = (minute: number) => new Date(Date.UTC(2026, 10, 20, 10, minute));
     snapshotFindMany.mockResolvedValueOnce([
       { authIndex: "mix", provider: "codex", groupId: "primary-window", modelId: "", remaining: 1.0, resetTime: reset, capturedAt: at(0) },
       { authIndex: "mix", provider: "codex", groupId: "primary-window", modelId: "", remaining: 0.9, resetTime: reset, capturedAt: at(10) },
-      { authIndex: "mix", provider: "codex", groupId: "primary-window", modelId: "", remaining: 0.8, resetTime: reset, capturedAt: at(20) },
+      { authIndex: "mix", provider: "codex", groupId: "primary-window", modelId: "", remaining: 0.6, resetTime: reset, capturedAt: at(20) },
     ]);
-    // $1 of gemini-2.5-pro per interval, plus a $0.001 request on another model in each.
+    // $1 of gemini drains 10%; then $1 gemini + $1 terra drains 30%, so terra burns twice as fast per dollar.
     usageFindMany.mockResolvedValueOnce([
       { authIndex: "mix", model: "gemini-2.5-pro", inputTokens: 1_000, outputTokens: 0, cachedTokens: 0, timestamp: at(5) },
-      { authIndex: "mix", model: "gpt-6.1-terra", inputTokens: 1, outputTokens: 0, cachedTokens: 0, timestamp: at(6) },
       { authIndex: "mix", model: "gemini-2.5-pro", inputTokens: 1_000, outputTokens: 0, cachedTokens: 0, timestamp: at(15) },
-      { authIndex: "mix", model: "gpt-6.1-terra", inputTokens: 1, outputTokens: 0, cachedTokens: 0, timestamp: at(16) },
+      { authIndex: "mix", model: "gpt-6.1-terra", inputTokens: 1_000, outputTokens: 0, cachedTokens: 0, timestamp: at(16) },
     ]);
 
     const history = await getAccountQuotaHistory("mix", TEST_PRICING);
-    expect(history.windows["primary-window"]?.estimatedFullWindowUsd).toBeCloseTo(2.002 / 0.2);
-    expect(history.windows["primary-window"]?.modelCostContributions).toEqual([
-      { modelId: "gemini-2.5-pro", projectedUsd: expect.closeTo(2 / 0.2) },
-      { modelId: "gpt-6.1-terra", projectedUsd: expect.closeTo(0.002 / 0.2, 6) },
+    expect(history.windows["primary-window"]?.estimatedFullWindowUsd).toBeCloseTo(3 / 0.4);
+    expect(history.windows["primary-window"]?.modelFullWindowUsd).toEqual([
+      { modelId: "gemini-2.5-pro", fullWindowUsd: expect.closeTo(10) },
+      { modelId: "gpt-6.1-terra", fullWindowUsd: expect.closeTo(5) },
     ]);
     expect(history.models.map((row) => row.modelId)).toEqual([""]);
-    expect(history.models[0]?.series.at(-1)?.estimatedFullWindowUsd).toBeCloseTo(2.002 / 0.2);
   });
 });

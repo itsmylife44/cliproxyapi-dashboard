@@ -237,7 +237,7 @@ export function ApiKeySection({
                     <Button
                       variant="ghost"
                       onClick={() => openModal(provider.id)}
-                      className="px-2 py-1 text-xs"
+                      size="sm"
                       disabled={!currentUser}
                     >
                       + {t("addKeyButton")}

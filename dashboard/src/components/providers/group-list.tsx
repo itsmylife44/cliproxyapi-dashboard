@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { ChevronIcon } from "@/components/ui/icons";
 import { ProviderRow } from "@/components/providers/provider-row";
 import type { CustomProvider, ProviderGroup } from "@/components/providers/custom-provider-section";
 
@@ -72,41 +73,43 @@ export function GroupList({
                 </button>
 
                 <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     onClick={() => onMoveGroupUp(group.id, groupIndex)}
                     disabled={groupIndex === 0}
-                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 p-1"
+                    className="size-6 border-none"
                     title={t("moveGroupUp")}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-                  </button>
-                  <button
-                    type="button"
+                    <ChevronIcon expanded className="size-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     onClick={() => onMoveGroupDown(group.id, groupIndex)}
                     disabled={groupIndex === groups.length - 1}
-                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 p-1"
+                    className="size-6 border-none"
                     title={t("moveGroupDown")}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
+                    <ChevronIcon className="size-3.5" />
+                  </Button>
                 </div>
 
                   <div className="flex items-center gap-1 border-l border-[var(--surface-border)] pl-3">
-                  <Button variant="ghost" onClick={() => onEditGroup(group)} className="px-2 py-1 text-[10px] h-auto">
+                  <Button variant="ghost" size="xs" onClick={() => onEditGroup(group)}>
                     {t("editButton")}
                   </Button>
-                  <Button variant="ghost" onClick={() => onDeleteGroup(group.id)} className="px-2 py-1 text-[10px] h-auto text-red-600 hover:text-red-600 hover:bg-red-400/10">
+                  <Button variant="ghost" size="xs" onClick={() => onDeleteGroup(group.id)} className="text-red-600 hover:text-red-600 hover:bg-red-400/10">
                     {t("deleteButton")}
                   </Button>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     onClick={() => onToggleCollapse(group.id)}
-                    className="p-1 ml-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-transform"
-                    style={{ transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0)' }}
+                    className="ml-1 size-6 border-none"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
+                    <ChevronIcon className={isCollapsed ? "-rotate-90" : ""} />
+                  </Button>
                 </div>
               </div>
             </div>

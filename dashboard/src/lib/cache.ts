@@ -1,3 +1,5 @@
+import { processSingleton } from "@/lib/process-singleton";
+
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
@@ -84,13 +86,15 @@ export class LRUCache<T> {
   }
 }
 
-export const usageCache = new LRUCache<unknown>(50);
-export const proxyModelsCache = new LRUCache<unknown>(50);
-export const updateCheckCache = new LRUCache<unknown>(10);
-export const quotaCache = new LRUCache<unknown>(10);
-export const quotaAccountCache = new LRUCache<unknown>(100);
-export const quotaHistoryCache = new LRUCache<unknown>(100);
-export const modelsDevCache = new LRUCache<unknown>(10);
+const cache = <T>(name: string, maxSize: number) => processSingleton(`cache:${name}`, () => new LRUCache<T>(maxSize));
+
+export const usageCache = cache<unknown>("usage", 50);
+export const proxyModelsCache = cache<unknown>("proxy-models", 50);
+export const updateCheckCache = cache<unknown>("update-check", 10);
+export const quotaCache = cache<unknown>("quota", 10);
+export const quotaAccountCache = cache<unknown>("quota-account", 100);
+export const quotaHistoryCache = cache<unknown>("quota-history", 100);
+export const modelsDevCache = cache<unknown>("models-dev", 10);
 
 export const CACHE_TTL = {
   USAGE: 30_000,

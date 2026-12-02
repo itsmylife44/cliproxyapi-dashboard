@@ -859,8 +859,8 @@
     "noHistoryYet": "Noch kein Kontingentverlauf erfasst.",
     "quotaHistoryTitle": "Kontingentverlauf",
     "estFullWindowLabel": "Gesch. Gesamt",
-    "projectedModelCostLabel": "Kosten für das ganze Fenster bei diesem Modellmix",
-    "quotaEstimateNote": "Rechnet die Nutzung mit bekannten Preisen beim beobachteten Modellmix auf das ganze Fenster hoch. Mindestens 2 % beobachteter Kontingentverbrauch erforderlich.",
+    "modelFullWindowLabel": "Ganzes Fenster nur mit diesem Modell",
+    "quotaEstimateNote": "Rechnet die Nutzung mit bekannten Preisen auf das ganze Fenster hoch. Werte je Modell werden daraus geschätzt, wie schnell jedes Modell das Kontingent pro Dollar verbraucht. Mindestens 2 % beobachteter Kontingentverbrauch erforderlich.",
     "estRemainingLabel": "Gesch. Verbleibend",
     "modelColumnLabel": "Modell",
     "autoRefreshBadge": "Auto · 60s",
@@ -881,9 +881,6 @@
       "nextRefill": "Nächste Auffüllung"
     },
     "autoResetToggle": "Auto-Reset",
-    "autoResetWhenLabel": "Auslösen bei",
-    "autoReset5hLabel": "5h <=",
-    "autoResetWeeklyLabel": "Woche <=",
     "autoResetCreditsCount": "{count} Credits",
     "autoResetNowButton": "Jetzt zurücksetzen",
     "autoResetSaveFailed": "Auto-Reset-Einstellung konnte nicht gespeichert werden",
@@ -899,7 +896,14 @@
       "unavailable": "Nicht verfügbar",
       "openDashboard": "Dashboard öffnen"
     },
-    "autoResetDaysLeftLabel": "Reset >="
+    "autoResetConfigureButton": "Konfigurieren",
+    "autoResetShortTermTitle": "Kurzzeitfenster",
+    "autoResetLongTermTitle": "Langzeitfenster",
+    "autoResetRemainingLabel": "Verbleibend ≤",
+    "autoResetTimeLeftLabel": "Restzeit bis Reset ≥",
+    "autoResetAnyHint": "0 = beliebig",
+    "autoResetRuleHint": "Löst einen Reset-Credit ein, wenn alle aktiven Fenster die Bedingungen erfüllen (10 Min. Abklingzeit).",
+    "autoResetLastStatus": "Letzter Versuch: {status}"
   },
   "usage": {
     "pageTitle": "Nutzung",

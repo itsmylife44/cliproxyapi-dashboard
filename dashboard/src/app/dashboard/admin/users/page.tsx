@@ -405,7 +405,7 @@ export default function AdminUsersPage() {
               resetCreateForm();
               setIsCreateModalOpen(true);
             }}
-            className="px-2.5 py-1 text-xs"
+            size="sm"
           >
             {t("createUserButton")}
           </Button>
@@ -467,7 +467,7 @@ export default function AdminUsersPage() {
                     <td className="px-3 py-2 text-xs text-[var(--text-secondary)]">{user.apiKeyCount}</td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-2">
-                        <Button variant="secondary" onClick={() => openEditModal(user)} className="px-2.5 py-1 text-xs">
+                        <Button variant="secondary" onClick={() => openEditModal(user)} size="sm">
                           {t("editButton")}
                         </Button>
                         <Button
@@ -476,7 +476,7 @@ export default function AdminUsersPage() {
                             setPendingDeleteUser(user);
                             setShowDeleteConfirm(true);
                           }}
-                          className="px-2.5 py-1 text-xs"
+                          size="sm"
                           disabled={isCurrentUser || deleting}
                         >
                           {t("deleteButton")}

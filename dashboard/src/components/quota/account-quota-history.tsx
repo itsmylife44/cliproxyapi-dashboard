@@ -282,7 +282,7 @@ export function AccountQuotaHistory({ authIndex, groups, refreshKey }: AccountQu
   );
 
   const hasUsdSeries = selectedModel.estimatedFullWindowUsd !== null;
-  const modelCostContributions = data.windows[activeGroupId]?.modelCostContributions;
+  const modelFullWindowUsd = data.windows[activeGroupId]?.modelFullWindowUsd;
 
   return (
     <>
@@ -445,19 +445,19 @@ export function AccountQuotaHistory({ authIndex, groups, refreshKey }: AccountQu
           </ResponsiveContainer>
         </div>
 
-        {modelCostContributions?.length ? (
+        {modelFullWindowUsd?.length ? (
           <table className="w-full text-xs break-all">
             <thead>
               <tr className="border-b border-[var(--surface-border)] text-[var(--text-muted)]">
                 <th scope="col" className="px-2.5 py-1.5 text-left">{t("modelColumnLabel")}</th>
-                <th scope="col" className="px-2.5 py-1.5 text-right">{t("projectedModelCostLabel")}</th>
+                <th scope="col" className="px-2.5 py-1.5 text-right">{t("modelFullWindowLabel")}</th>
               </tr>
             </thead>
             <tbody>
-              {modelCostContributions.map(({ modelId, projectedUsd }) => (
+              {modelFullWindowUsd.map(({ modelId, fullWindowUsd }) => (
                 <tr key={modelId} className="border-b border-[var(--surface-border)] last:border-b-0">
                   <th scope="row" className="px-2.5 py-1.5 text-left font-mono font-normal">{modelId}</th>
-                  <td className="px-2.5 py-1.5 text-right tabular-nums">{formatUSD(projectedUsd)}</td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{formatUSD(fullWindowUsd)}</td>
                 </tr>
               ))}
             </tbody>

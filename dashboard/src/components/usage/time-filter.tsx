@@ -74,7 +74,7 @@ export function TimeFilter({ activeFilter, onFilterChange }: TimeFilterProps) {
             />
           </label>
         ))}
-        <Button type="submit" disabled={!draft.from || !draft.to} variant="secondary" className="px-2.5 py-1 text-xs">
+        <Button type="submit" disabled={!draft.from || !draft.to} variant="secondary" size="sm">
           {t("apply")}
         </Button>
       </form>

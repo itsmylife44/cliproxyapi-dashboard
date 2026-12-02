@@ -6,9 +6,9 @@ import { logger } from "@/lib/logger";
 import { getLiveModelPricing } from "@/lib/model-pricing-catalog";
 import { calculateRequestCost, resolveModelPrice, type ModelPrice } from "@/lib/model-pricing";
 import { AsyncMutex, FETCH_TIMEOUT_MS } from "@/lib/providers/management-api";
+import { processSingleton } from "@/lib/process-singleton";
 
 const MANAGEMENT_BASE_URL = getManagementUrl();
-const keySync = new AsyncMutex();
 const NO_ACTIVE_KEY = `sk-revoked-${randomUUID()}`;
 
 export interface ApiKeyUsageSummary {
@@ -16,18 +16,22 @@ export interface ApiKeyUsageSummary {
   lastUsedAt: Date | null;
 }
 
-const apiKeyUsageCache = new Map<string, ApiKeyUsageSummary>();
-let usageGeneration = 0;
-let cachedPricing: Record<string, ModelPrice> | undefined;
+/** Written by the usage collector, read by the API key routes. */
+const state = processSingleton("api-key-sync", () => ({
+  keySync: new AsyncMutex(),
+  usage: new Map<string, ApiKeyUsageSummary>(),
+  generation: 0,
+  pricing: undefined as Record<string, ModelPrice> | undefined,
+}));
 
 export function invalidateApiKeyUsageCache(apiKeyIds?: Iterable<string>): void {
-  usageGeneration++;
+  state.generation++;
   if (!apiKeyIds) {
-    apiKeyUsageCache.clear();
+    state.usage.clear();
     return;
   }
   for (const id of apiKeyIds) {
-    apiKeyUsageCache.delete(id);
+    state.usage.delete(id);
   }
 }
 
@@ -38,14 +42,14 @@ export async function getApiKeyUsageSummaries(
   if (apiKeyIds.length === 0) return summaries;
 
   const livePricing = await getLiveModelPricing();
-  if (cachedPricing !== livePricing) {
-    cachedPricing = livePricing;
+  if (state.pricing !== livePricing) {
+    state.pricing = livePricing;
     invalidateApiKeyUsageCache();
   }
-  const generation = usageGeneration;
+  const generation = state.generation;
   const missingKeyIds: string[] = [];
   for (const id of apiKeyIds) {
-    const cached = apiKeyUsageCache.get(id);
+    const cached = state.usage.get(id);
     if (cached) summaries.set(id, cached);
     else missingKeyIds.push(id);
   }
@@ -69,8 +73,8 @@ export async function getApiKeyUsageSummaries(
     if (price) summary.totalSpend += calculateRequestCost(request, request.timestamp, price);
   }
 
-  if (generation === usageGeneration) {
-    for (const id of missingKeyIds) apiKeyUsageCache.set(id, summaries.get(id)!);
+  if (generation === state.generation) {
+    for (const id of missingKeyIds) state.usage.set(id, summaries.get(id)!);
   }
   return summaries;
 }
@@ -144,7 +148,7 @@ export async function syncKeysToCliProxyApi(): Promise<SyncResult> {
       error: "Management API key not configured",
     };
   }
-  const release = await keySync.acquire("api-keys");
+  const release = await state.keySync.acquire("api-keys");
 
   try {
     const now = new Date();

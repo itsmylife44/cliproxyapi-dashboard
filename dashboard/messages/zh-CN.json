@@ -463,6 +463,7 @@
     "toastModelsAdded": "已添加 {count, plural, one {# 个模型} other {# 个模型}}",
     "toastProviderCreated": "自定义提供商已创建",
     "toastProviderUpdated": "自定义提供商已更新",
+    "toastProviderSyncFailed": "已保存，但 CLIProxyAPI 未应用此更改。请在 CLIProxyAPI 可访问后再次保存。",
     "toastSaveFailed": "保存提供商失败",
     "pageTitle": "AI 提供商配置",
     "pageDescription": "在此管理 API 密钥、OAuth 账号和自定义提供商端点。",

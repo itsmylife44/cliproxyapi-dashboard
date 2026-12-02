@@ -35,7 +35,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const validated = FetchModelsSchema.parse(await request.json());
-    const result = await listProviderModels(validated.baseUrl, validated.apiKey || undefined, session.userId);
+    const result = await listProviderModels(
+      { baseUrl: validated.baseUrl, apiKey: validated.apiKey || undefined, headers: validated.headers },
+      session.userId
+    );
     if (!result.ok) return listingError(result);
     return NextResponse.json({ models: result.modelIds.map((id) => ({ id, name: id })) });
   } catch (error) {

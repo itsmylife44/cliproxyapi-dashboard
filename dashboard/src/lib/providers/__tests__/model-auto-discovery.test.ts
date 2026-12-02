@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type * as ModelDiscovery from "@/lib/providers/model-discovery";
 import type { StoredProvider } from "@/lib/providers/resync";
+import type { ProxyProviderConfig } from "@/lib/providers/custom-provider-sync";
 
 vi.mock("server-only", () => ({}));
 
@@ -19,15 +20,13 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/auth/admin", () => ({ isUserAdmin: vi.fn(async (userId: string) => userId.startsWith("admin")) }));
 vi.mock("@/lib/providers/encrypt", () => ({ decryptProviderKey: vi.fn(() => "decrypted-key") }));
 
-const syncMock = vi.fn();
-const removeMock = vi.fn();
+const applyMock = vi.fn();
+const ensurePrefixMock = vi.fn();
 vi.mock("@/lib/providers/custom-provider-sync", () => ({
-  syncCustomProviderToProxy: (...args: unknown[]) => syncMock(...args),
-  removeCustomProvidersFromProxy: (...args: unknown[]) => removeMock(...args),
-  ensureForceModelPrefix: vi.fn(async () => true),
+  applyProviderChanges: (...args: unknown[]) => applyMock(...args),
+  ensureForceModelPrefix: (...args: unknown[]) => ensurePrefixMock(...args),
 }));
 
-vi.mock("@/lib/cache", () => ({ invalidateProviderSetCaches: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/security/outbound-url", () => ({
   validateProviderEndpointUrls: vi.fn(async ({ proxyUrl }: { proxyUrl: string | null }) =>
@@ -35,9 +34,10 @@ vi.mock("@/lib/security/outbound-url", () => ({
   ),
 }));
 
+const listMock = vi.fn();
 vi.mock("@/lib/providers/model-discovery", async (importOriginal) => ({
   ...(await importOriginal<typeof ModelDiscovery>()),
-  listProviderModels: vi.fn(async () => ({ ok: true, modelIds: ["m", "new-model"] })),
+  listProviderModels: (...args: unknown[]) => listMock(...args),
 }));
 
 import { runModelAutoDiscovery } from "@/lib/providers/model-auto-discovery";
@@ -61,11 +61,20 @@ function stored(providerId: string, overrides: Partial<StoredProvider> = {}): St
   }) as StoredProvider;
 }
 
+function upserted(): ProxyProviderConfig[] {
+  return applyMock.mock.calls.flatMap((call) => (call[0] as { upsert: ProxyProviderConfig[] }).upsert);
+}
+
+function removed(): string[] {
+  return applyMock.mock.calls.flatMap((call) => (call[0] as { remove: string[] }).remove);
+}
+
 describe("runModelAutoDiscovery", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    syncMock.mockResolvedValue({ syncStatus: "ok" });
-    removeMock.mockResolvedValue({ syncStatus: "ok" });
+    applyMock.mockResolvedValue({ syncStatus: "ok" });
+    ensurePrefixMock.mockResolvedValue(true);
+    listMock.mockResolvedValue({ ok: true, modelIds: ["m", "new-model"] });
     tx.customProvider.update.mockImplementation(async ({ where, data }) => {
       const rows = (await findManyMock.mock.results[0]?.value) as StoredProvider[];
       const original = rows.find((p) => p.id === where.id)!;
@@ -82,13 +91,31 @@ describe("runModelAutoDiscovery", () => {
 
     await runModelAutoDiscovery();
 
-    expect(syncMock).toHaveBeenCalledTimes(1);
-    expect(syncMock.mock.calls[0]?.[0]).toMatchObject({
-      providerId: "guest-ok",
-      prefix: "guest-ok",
-      apiKey: "decrypted-key",
-      models: [{ upstreamName: "m", alias: "m" }, { upstreamName: "new-model", alias: "new-model" }],
+    expect(ensurePrefixMock).toHaveBeenCalled();
+    expect(upserted()).toEqual([
+      expect.objectContaining({
+        providerId: "guest-ok",
+        prefix: "guest-ok",
+        apiKey: "decrypted-key",
+        models: [{ upstreamName: "m", alias: "m" }, { upstreamName: "new-model", alias: "new-model" }],
+      }),
+    ]);
+    expect(removed()).toEqual(["guest-unsafe-proxy"]);
+  });
+
+  it("still pushes a provider updated before another provider threw", async () => {
+    listMock.mockImplementation(async ({ baseUrl }: { baseUrl: string }) => {
+      if (baseUrl.includes("throws")) throw new Error("listing blew up");
+      return { ok: true, modelIds: ["m", "new-model"] };
     });
-    expect(removeMock).toHaveBeenCalledWith(["guest-unsafe-proxy"]);
+    findManyMock.mockResolvedValue([
+      stored("first"),
+      stored("throws", { baseUrl: "https://throws.example.com/v1" }),
+      stored("last"),
+    ]);
+
+    await runModelAutoDiscovery();
+
+    expect(upserted().map((c) => c.providerId)).toEqual(["first", "last"]);
   });
 });

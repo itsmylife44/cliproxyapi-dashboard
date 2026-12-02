@@ -309,8 +309,28 @@ export const HttpUrlSchema = z
 
 export const FetchModelsSchema = z.object({
   baseUrl: HttpUrlSchema,
-  apiKey: z.string().optional()
+  apiKey: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
 });
+
+/** Bounds on provider model lists, whether typed by a user or listed by their upstream. */
+export const PROVIDER_MODEL_LIMITS = {
+  idMaxLength: 200,
+  maxModels: 1000,
+  maxExcludedPatterns: 500,
+  /** Largest upstream /models response read during discovery. */
+  maxListingBytes: 5 * 1024 * 1024,
+} as const;
+
+const ProviderModelIdSchema = z.string().min(1).max(PROVIDER_MODEL_LIMITS.idMaxLength);
+
+export const ProviderModelMappingsSchema = z
+  .array(z.object({ upstreamName: ProviderModelIdSchema, alias: ProviderModelIdSchema }))
+  .max(PROVIDER_MODEL_LIMITS.maxModels);
+
+export const ExcludedModelPatternsSchema = z
+  .array(ProviderModelIdSchema)
+  .max(PROVIDER_MODEL_LIMITS.maxExcludedPatterns);
 
 export const CreateCustomProviderSchema = z.object({
   name: z.string().min(1).max(100),
@@ -320,11 +340,8 @@ export const CreateCustomProviderSchema = z.object({
   prefix: z.string().optional(),
   proxyUrl: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
-  models: z.array(z.object({
-    upstreamName: z.string().min(1),
-    alias: z.string().min(1)
-  })).default([]),
-  excludedModels: z.array(z.string()).optional(),
+  models: ProviderModelMappingsSchema.default([]),
+  excludedModels: ExcludedModelPatternsSchema.optional(),
   isShared: z.boolean().optional(),
   autoDiscoverModels: z.boolean().optional()
 }).refine((data) => data.autoDiscoverModels === true || data.models.length > 0, {

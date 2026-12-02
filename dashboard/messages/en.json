@@ -463,6 +463,7 @@
     "toastModelsAdded": "{count, plural, one {# model} other {# models}} added",
     "toastProviderCreated": "Custom provider created",
     "toastProviderUpdated": "Custom provider updated",
+    "toastProviderSyncFailed": "Saved, but CLIProxyAPI did not apply it. Save again once CLIProxyAPI is reachable.",
     "toastSaveFailed": "Failed to save provider",
     "pageTitle": "AI Provider Configuration",
     "pageDescription": "Manage API keys, OAuth accounts, and custom provider endpoints in one place.",

@@ -463,6 +463,7 @@
     "toastModelsAdded": "{count, plural, one {# Modell} other {# Modelle}} hinzugefügt",
     "toastProviderCreated": "Benutzerdefinierten Anbieter erstellt",
     "toastProviderUpdated": "Benutzerdefinierten Anbieter aktualisiert",
+    "toastProviderSyncFailed": "Gespeichert, aber CLIProxyAPI hat die Änderung nicht übernommen. Erneut speichern, sobald CLIProxyAPI erreichbar ist.",
     "toastSaveFailed": "Fehler beim Speichern des Anbieters",
     "pageTitle": "KI-Anbieter-Konfiguration",
     "pageDescription": "Verwalten Sie API-Schlüssel, OAuth-Konten und benutzerdefinierte Anbieter-Endpunkte an einem Ort.",

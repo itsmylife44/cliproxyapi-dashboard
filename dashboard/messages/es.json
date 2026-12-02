@@ -463,6 +463,7 @@
     "toastModelsAdded": "{count, plural, one {# modelo añadido} other {# modelos añadidos}}",
     "toastProviderCreated": "Proveedor personalizado creado",
     "toastProviderUpdated": "Proveedor personalizado actualizado",
+    "toastProviderSyncFailed": "Guardado, pero CLIProxyAPI no lo aplicó. Guarda de nuevo cuando CLIProxyAPI esté disponible.",
     "toastSaveFailed": "Error al guardar el proveedor",
     "pageTitle": "Configuración de Proveedores de IA",
     "pageDescription": "Gestiona claves API, cuentas OAuth y endpoints de proveedores personalizados en un solo lugar.",

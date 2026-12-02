@@ -174,7 +174,6 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
       if (!res.ok) {
         const data = await res.json();
         showToast(extractApiError(data, t("toastProviderUpdateFailed")), "error");
-        return;
       }
       void loadProviderData();
     } catch {

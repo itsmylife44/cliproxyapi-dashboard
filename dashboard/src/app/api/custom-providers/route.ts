@@ -7,7 +7,7 @@ import { encryptProviderKey } from "@/lib/providers/encrypt";
 import { z } from "zod";
 import { checkRateLimitWithPreset } from "@/lib/auth/rate-limit";
 import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
-import { ensureForceModelPrefix, syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { pushStoredProviders, STORED_PROVIDER_INCLUDE } from "@/lib/providers/resync";
 import { CreateCustomProviderSchema } from "@/lib/validation/schemas";
 import { Errors } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -108,13 +108,15 @@ export async function POST(request: NextRequest) {
     const initialModels = validated.autoDiscoverModels === true
       ? (await discoverModelsForProvider({
           providerId: validated.providerId,
-          baseUrl: validated.baseUrl,
-          apiKey: validated.apiKey,
+          endpoint: { baseUrl: validated.baseUrl, apiKey: validated.apiKey, headers: validated.headers },
           ownerUserId: session.userId,
           currentModels: validated.models,
           excludedPatterns: validated.excludedModels ?? [],
         })) ?? validated.models
       : validated.models;
+    if (initialModels.length === 0) {
+      return Errors.validation("No models could be discovered; check the base URL and API key, or add models manually");
+    }
 
     const provider = await prisma.customProvider.create({
       data: {
@@ -139,10 +141,7 @@ export async function POST(request: NextRequest) {
           create: validated.excludedModels?.map(p => ({ pattern: p })) || []
         }
       },
-      include: {
-        models: true,
-        excludedModels: true
-      }
+      include: STORED_PROVIDER_INCLUDE,
     });
 
     logAuditAsync({
@@ -158,31 +157,15 @@ export async function POST(request: NextRequest) {
       ipAddress: extractIpAddress(request),
     });
 
-    // Prefix isolation only holds when CLIProxyAPI enforces prefixes; never push
-    // a non-admin provider before that is guaranteed.
-    if (!ownerIsAdmin && !(await ensureForceModelPrefix())) {
-      return NextResponse.json(
-        {
-          provider,
-          syncStatus: "failed",
-          syncMessage: "Backend sync failed - could not enable model prefix isolation",
-        },
-        { status: 201 }
-      );
-    }
-
-    const { syncStatus, syncMessage } = await syncCustomProviderToProxy({
-      providerId: provider.providerId,
-      prefix: provider.prefix,
-      baseUrl: provider.baseUrl,
-      apiKey: validated.apiKey ?? "",
-      proxyUrl: provider.proxyUrl,
-      headers: provider.headers as Record<string, string> | null,
-      models: provider.models,
-      excludedModels: provider.excludedModels
-    }, "create");
-
-    return NextResponse.json({ provider, syncStatus, syncMessage }, { status: 201 });
+    const [push] = await pushStoredProviders(
+      [provider],
+      new Map([[provider.providerId, validated.apiKey ?? ""]])
+    );
+    const syncStatus = push?.status === "failed" ? "failed" : "ok";
+    return NextResponse.json(
+      { provider, syncStatus, syncMessage: syncStatus === "failed" ? push?.reason : undefined },
+      { status: 201 }
+    );
 
   } catch (error) {
     if (error instanceof z.ZodError) {

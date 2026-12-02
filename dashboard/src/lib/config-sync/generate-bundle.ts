@@ -295,6 +295,7 @@ export async function generateConfigBundle(userId: string, syncApiKey?: string |
      fetchModelsDevLimits(),
     prisma.customProvider.findMany({
       where: {
+        isActive: true,
         OR: [
           { userId },
           { isShared: true }

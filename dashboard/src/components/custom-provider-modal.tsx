@@ -79,6 +79,10 @@ function isValidBaseUrl(value: string): boolean {
   }
 }
 
+function headerEntriesToRecord(entries: HeaderEntry[]): Record<string, string> {
+  return Object.fromEntries(entries.filter((h) => h.key && h.value).map((h) => [h.key, h.value]));
+}
+
 export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: CustomProviderModalProps) {
   const { showToast } = useToast();
   const isEdit = !!provider;
@@ -201,10 +205,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     setSaving(true);
 
     const validModels = models.filter(m => m.upstreamName && m.alias);
-    const headersObj = headers.reduce((acc, h) => {
-      if (h.key && h.value) acc[h.key] = h.value;
-      return acc;
-    }, {} as Record<string, string>);
+    const headersObj = headerEntriesToRecord(headers);
 
     const payload = {
       name,
@@ -234,7 +235,12 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       });
 
       if (response.ok) {
-        showToast(isEdit ? t("toastProviderUpdated") : t("toastProviderCreated"), "success");
+        const data = (await response.json()) as { syncStatus?: "ok" | "failed" };
+        if (data.syncStatus === "failed") {
+          showToast(t("toastProviderSyncFailed"), "error");
+        } else {
+          showToast(isEdit ? t("toastProviderUpdated") : t("toastProviderCreated"), "success");
+        }
         onSuccess();
         onClose();
         resetForm();
@@ -316,7 +322,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       const response = await fetch(API_ENDPOINTS.CUSTOM_PROVIDERS.FETCH_MODELS, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(apiKey ? { baseUrl, apiKey } : { baseUrl })
+        body: JSON.stringify({ baseUrl, ...(apiKey ? { apiKey } : {}), headers: headerEntriesToRecord(headers) })
       });
 
       if (response.ok) {

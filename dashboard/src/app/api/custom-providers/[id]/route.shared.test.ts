@@ -1,5 +1,6 @@
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { pushStoredProviders } from "@/lib/providers/resync";
+import { listProviderModels } from "@/lib/providers/model-discovery";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -40,8 +41,16 @@ vi.mock("@/lib/providers/encrypt", () => ({
   decryptProviderKey: vi.fn(() => "decrypted"),
 }));
 vi.mock("@/lib/providers/custom-provider-sync", () => ({
-  syncCustomProviderToProxy: vi.fn(async () => ({ syncStatus: "ok" as const, syncMessage: "" })),
-  ensureForceModelPrefix: vi.fn(async () => true),
+  applyProviderChanges: vi.fn(async () => ({ syncStatus: "ok" as const })),
+  readLiveProviderKey: vi.fn(async () => null),
+}));
+vi.mock("@/lib/providers/resync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/providers/resync")>()),
+  pushStoredProviders: vi.fn(async () => [{ providerId: "zai", name: "z.ai", status: "ok" }]),
+}));
+vi.mock("@/lib/providers/model-discovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/providers/model-discovery")>()),
+  listProviderModels: vi.fn(),
 }));
 
 vi.mock("@/lib/providers/model-prefix", async () => ({
@@ -105,7 +114,9 @@ const baseProvider = {
   apiKeyHash: "hash",
   apiKeyEncrypted: "enc",
   isShared: true,
-  models: [],
+  isActive: true,
+  autoDiscoverModels: false,
+  models: [{ upstreamName: "glm-5", alias: "glm-5" }],
   excludedModels: [],
 };
 
@@ -114,7 +125,7 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
     vi.clearAllMocks();
     adminMock.mockResolvedValue(false);
     findUniqueMock.mockResolvedValue(baseProvider);
-    txUpdate.mockResolvedValue({ ...baseProvider, models: [], excludedModels: [] });
+    txUpdate.mockResolvedValue(baseProvider);
   });
 
   async function callPatch(body: unknown) {
@@ -178,7 +189,7 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
       false
     );
     expect(txUpdate).not.toHaveBeenCalled();
-    expect(syncCustomProviderToProxy).not.toHaveBeenCalled();
+    expect(pushStoredProviders).not.toHaveBeenCalled();
   });
 
   it("validates the replacement URL, not the stored one, when the edit changes it", async () => {
@@ -197,5 +208,27 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
       { baseUrl: "https://api.example.com/v1", proxyUrl: "" },
       false
     );
+  });
+
+  it("rolls the status back and reports failure when CLIProxyAPI does not apply a disable", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    vi.mocked(pushStoredProviders).mockResolvedValueOnce([
+      { providerId: "zai", name: "z.ai", status: "failed", reason: "unreachable" },
+    ]);
+
+    const res = await callPatch({ isActive: false });
+
+    expect(res.status).toBe(502);
+    expect(updateMock).toHaveBeenCalledWith({ where: { id: "p1" }, data: { isActive: true } });
+  });
+
+  it("refuses to enable auto-discovery when nothing can be discovered and no models exist", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", models: [] });
+    vi.mocked(listProviderModels).mockResolvedValueOnce({ ok: false, reason: "unreachable", message: "down" });
+
+    const res = await callPatch({ autoDiscoverModels: true });
+
+    expect(res.status).toBe(400);
+    expect(txUpdate).not.toHaveBeenCalled();
   });
 });

@@ -24,7 +24,12 @@ vi.mock("@/lib/db", () => ({
 }));
 
 const fetchMock = vi.fn();
-vi.stubGlobal("fetch", fetchMock);
+// Custom providers are listed from their own endpoint; tests feed it separately so ordered mocks stay per-account.
+let customProviders: unknown[] = [];
+vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+  String(url).endsWith("/openai-compatibility")
+    ? Promise.resolve({ ok: true, json: () => Promise.resolve({ "openai-compatibility": customProviders }) })
+    : fetchMock(url, init));
 
 vi.stubEnv("MANAGEMENT_API_KEY", "test-key");
 vi.stubEnv("CLIPROXYAPI_MANAGEMENT_URL", "http://test:8317/v0/management");
@@ -625,6 +630,47 @@ describe("GET /api/quota - imported provider normalization", () => {
 
     expect(data.accounts[0].provider).toBe("kimi-ai");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("GET /api/quota - custom provider keys", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("reads OpenCode Go usage for opencode.ai keys and leaves out providers with no usage source", async () => {
+    customProviders = [
+      { name: "groq", "base-url": "https://api.groq.com/openai/v1", "api-key-entries": [{ "auth-index": "g1" }] },
+      { name: "work-go", "base-url": "https://opencode.ai/inference/go/v1", "api-key-entries": [{ "auth-index": "oc1" }] },
+    ];
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ files: [] }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          status_code: 200,
+          body: JSON.stringify({ usage: {
+            rolling: { status: "rate-limited", percent: 40, resetsAt: "2026-12-01T14:30:47.000Z" },
+            weekly: { status: "ok", percent: 25, resetsAt: "2026-12-07T00:00:00.000Z" },
+          } }),
+        }),
+      });
+
+    try {
+      const { GET } = await import("./route");
+      const request = new Request("http://localhost/api/quota", { headers: { cookie: "session=test" } });
+      const data = await (await GET(request as NextRequest)).json();
+
+      expect(data.accounts).toHaveLength(1);
+      expect(data.accounts[0]).toMatchObject({ auth_index: "oc1", provider: "opencode-go", email: "work-go", supported: true });
+      expect(data.accounts[0].groups.map((g: QuotaGroup) => [g.id, g.remainingFraction])).toEqual([
+        ["opencode-go-rolling", 0],
+        ["opencode-go-weekly", 0.75],
+      ]);
+      expect(JSON.parse(fetchMock.mock.calls[1]?.[1].body)).toMatchObject({ auth_index: "oc1", url: "https://opencode.ai/zen/go/v1/usage" });
+    } finally {
+      customProviders = [];
+    }
   });
 });
 

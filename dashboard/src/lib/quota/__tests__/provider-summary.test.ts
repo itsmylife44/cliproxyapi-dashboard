@@ -48,7 +48,7 @@ describe("calcProviderSummary", () => {
     const { windowCapacities } = calcProviderSummary([plus, pro]);
 
     expect(windowCapacities).toEqual([
-      expect.objectContaining({ isShortTerm: false, capacity: 0.75 }),
+      expect.objectContaining({ isShortTerm: false, capacity: 0.5 }),
       expect.objectContaining({ isShortTerm: true, capacity: 0.5 }),
     ]);
   });
@@ -75,9 +75,9 @@ describe("calcProviderSummary", () => {
 
     expect(windowCapacities).toHaveLength(3);
     const byLabel = (label: string) => windowCapacities.find((window) => window.label === label);
-    expect(byLabel("168h Window")).toMatchObject({ capacity: expect.closeTo(0.75, 5) });
+    expect(byLabel("168h Window")).toMatchObject({ capacity: expect.closeTo(0.5, 5) });
     expect(byLabel("168h Window")?.scope).toBeUndefined();
-    expect(byLabel("GPT-5.3-Codex-Spark 168h Window")).toMatchObject({ capacity: expect.closeTo(0.6, 5), scope: spark });
+    expect(byLabel("GPT-5.3-Codex-Spark 168h Window")).toMatchObject({ capacity: expect.closeTo(0.35, 5), scope: spark });
     expect(byLabel("Code Review 168h Window")).toMatchObject({ capacity: expect.closeTo(0.9, 5), scope: codeReview });
   });
 
@@ -91,9 +91,22 @@ describe("calcProviderSummary", () => {
     const { windowCapacities } = calcProviderSummary([plus, pro]);
 
     expect(windowCapacities).toEqual([
-      expect.objectContaining({ label: "168h Window", capacity: 0.75 }),
+      expect.objectContaining({ label: "168h Window", capacity: 0.5 }),
       expect.objectContaining({ label: "Spark 168h Window", capacity: expect.closeTo(0.2, 5) }),
     ]);
+  });
+
+  it("pools window capacity using arithmetic mean rather than 1 - Π(1 - r) (issue #353)", () => {
+    const fiveAt20 = Array.from({ length: 5 }, (_, i) =>
+      codexAccount(`acc-${i}`, [codexWindow("primary-window", 168 * HOUR, 0.2)]),
+    );
+    expect(calcProviderSummary(fiveAt20).windowCapacities[0]?.capacity).toBeCloseTo(0.2, 5);
+
+    const zeroAndFull = [
+      codexAccount("empty", [codexWindow("primary-window", 168 * HOUR, 0.0)]),
+      codexAccount("full", [codexWindow("primary-window", 168 * HOUR, 1.0)]),
+    ];
+    expect(calcProviderSummary(zeroAndFull).windowCapacities[0]?.capacity).toBeCloseTo(0.5, 5);
   });
 
   it("averages short-term capacity strictly from short-term windows without clamping by long-term", () => {

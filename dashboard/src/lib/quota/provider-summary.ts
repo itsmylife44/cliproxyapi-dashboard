@@ -87,8 +87,8 @@ export function calcProviderSummary(accounts: QuotaAccount[]): ProviderSummary {
       continue;
     }
     const scores = scored.map((item) => item.score);
-    const exhaustedProduct = scores.reduce((product, score) => product * (1 - score), 1);
-    const capacity = 1 - exhaustedProduct;
+    const averageCapacity = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+    const capacity = Math.max(0, Math.min(1, averageCapacity));
 
     let earliestReset: string | null = null;
     let minResetTime = Infinity;
@@ -106,8 +106,8 @@ export function calcProviderSummary(accounts: QuotaAccount[]): ProviderSummary {
     windowCapacities.push({
       id: poolKey,
       label: first.label,
-      capacity: Math.max(0, Math.min(1, capacity)),
-      averageCapacity: scores.reduce((sum, score) => sum + score, 0) / scores.length,
+      capacity,
+      averageCapacity,
       accountCount: scores.length,
       resetTime: earliestReset,
       isShortTerm,

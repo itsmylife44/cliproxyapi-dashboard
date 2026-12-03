@@ -5,7 +5,7 @@ import { Modal, ModalHeader, ModalTitle, ModalContent, ModalFooter } from "@/com
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { API_ENDPOINTS } from "@/lib/api-endpoints";
-import { extractApiError } from "@/lib/utils";
+import { extractApiError, extractSyncProblem } from "@/lib/utils";
 import { BasicFields } from "@/components/custom-providers/basic-fields";
 import { HeadersSection } from "@/components/custom-providers/headers-section";
 import { ModelDiscovery } from "@/components/custom-providers/model-discovery";
@@ -220,7 +220,9 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       });
 
       if (response.ok) {
-        showToast(isEdit ? t("toastProviderUpdated") : t("toastProviderCreated"), "success");
+        const syncProblem = extractSyncProblem(await response.json().catch(() => null), t("providerSyncUnconfirmed"));
+        if (syncProblem) showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
+        else showToast(isEdit ? t("toastProviderUpdated") : t("toastProviderCreated"), "success");
         onSuccess();
         onClose();
         resetForm();

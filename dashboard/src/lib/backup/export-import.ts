@@ -191,6 +191,7 @@ export async function exportDatabase(exportedBy: string): Promise<BackupData> {
     prefix: cp.prefix,
     proxyUrl: cp.proxyUrl,
     headers: cp.headers,
+    isActive: cp.isActive,
     createdAt: cp.createdAt.toISOString(),
     updatedAt: cp.updatedAt.toISOString(),
   }));
@@ -683,6 +684,7 @@ export async function importDatabase(backup: BackupData): Promise<void> {
           prefix: cp.prefix,
           proxyUrl: cp.proxyUrl,
           headers: cp.headers ?? undefined,
+          isActive: cp.isActive ?? true,
           createdAt: new Date(cp.createdAt),
           updatedAt: new Date(cp.updatedAt),
         })),

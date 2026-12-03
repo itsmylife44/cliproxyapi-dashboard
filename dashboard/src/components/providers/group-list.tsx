@@ -16,6 +16,7 @@ interface GroupListProps {
   onMoveGroupUp: (groupId: string, index: number) => void;
   onMoveGroupDown: (groupId: string, index: number) => void;
   onEditProvider: (provider: CustomProvider) => void;
+  onToggleProviderActive: (provider: CustomProvider) => void;
   onDeleteProvider: (providerId: string) => void;
   onMoveProviderUp: (providerId: string, groupId: string | null, index: number) => void;
   onMoveProviderDown: (providerId: string, groupId: string | null, index: number) => void;
@@ -31,6 +32,7 @@ export function GroupList({
   onMoveGroupUp,
   onMoveGroupDown,
   onEditProvider,
+  onToggleProviderActive,
   onDeleteProvider,
   onMoveProviderUp,
   onMoveProviderDown,
@@ -138,6 +140,7 @@ export function GroupList({
                           isFirst={idx === 0}
                           isLast={idx === group.providers.length - 1}
                           onEdit={onEditProvider}
+                          onToggleActive={onToggleProviderActive}
                           onDelete={onDeleteProvider}
                           onMoveUp={onMoveProviderUp}
                           onMoveDown={onMoveProviderDown}

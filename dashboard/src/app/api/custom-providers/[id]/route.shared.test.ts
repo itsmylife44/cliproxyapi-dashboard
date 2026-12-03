@@ -1,5 +1,7 @@
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { pushStoredProviders } from "@/lib/providers/resync";
+import { hasPrefixConflict } from "@/lib/providers/model-prefix";
+import { logAuditAsync } from "@/lib/audit";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -40,8 +42,12 @@ vi.mock("@/lib/providers/encrypt", () => ({
   decryptProviderKey: vi.fn(() => "decrypted"),
 }));
 vi.mock("@/lib/providers/custom-provider-sync", () => ({
-  syncCustomProviderToProxy: vi.fn(async () => ({ syncStatus: "ok" as const, syncMessage: "" })),
-  ensureForceModelPrefix: vi.fn(async () => true),
+  applyProviderChanges: vi.fn(async () => ({ syncStatus: "ok" as const, absent: [] })),
+  withProviderListLock: (run: () => Promise<unknown>) => run(),
+}));
+vi.mock("@/lib/providers/resync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/providers/resync")>()),
+  pushStoredProviders: vi.fn(async () => [{ providerId: "zai", name: "z.ai", status: "ok" }]),
 }));
 
 vi.mock("@/lib/providers/model-prefix", async () => ({
@@ -105,7 +111,8 @@ const baseProvider = {
   apiKeyHash: "hash",
   apiKeyEncrypted: "enc",
   isShared: true,
-  models: [],
+  isActive: true,
+  models: [{ upstreamName: "glm-5", alias: "glm-5" }],
   excludedModels: [],
 };
 
@@ -114,7 +121,7 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
     vi.clearAllMocks();
     adminMock.mockResolvedValue(false);
     findUniqueMock.mockResolvedValue(baseProvider);
-    txUpdate.mockResolvedValue({ ...baseProvider, models: [], excludedModels: [] });
+    txUpdate.mockResolvedValue(baseProvider);
   });
 
   async function callPatch(body: unknown) {
@@ -178,7 +185,7 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
       false
     );
     expect(txUpdate).not.toHaveBeenCalled();
-    expect(syncCustomProviderToProxy).not.toHaveBeenCalled();
+    expect(pushStoredProviders).not.toHaveBeenCalled();
   });
 
   it("validates the replacement URL, not the stored one, when the edit changes it", async () => {
@@ -197,5 +204,42 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
       { baseUrl: "https://api.example.com/v1", proxyUrl: "" },
       false
     );
+  });
+
+  it("turns a provider off by itself and skips the edit checks a status change does not need", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", prefix: null, baseUrl: "http://10.0.0.5/v1" });
+    vi.mocked(hasPrefixConflict).mockResolvedValue(true);
+    vi.mocked(validateProviderEndpointUrls).mockResolvedValue("Base URL rejected");
+
+    const res = await callPatch({ isActive: false });
+
+    expect(res.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith({ where: { id: "p1" }, data: { isActive: false } });
+    expect(pushStoredProviders).toHaveBeenCalledWith({ id: "p1" });
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reverts the status and reports the unchanged one when CLIProxyAPI does not apply it", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", isActive: false });
+    vi.mocked(pushStoredProviders).mockResolvedValueOnce([{ providerId: "zai", name: "z.ai", status: "failed", reason: "unreachable" }]);
+
+    const res = await callPatch({ isActive: true });
+
+    expect(res.status).toBe(502);
+    expect(updateMock.mock.calls.map((call) => (call[0] as { data: unknown }).data)).toEqual([{ isActive: true }, { isActive: false }]);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain("stays disabled");
+    expect(logAuditAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: expect.objectContaining({ isActive: false, syncStatus: "failed" }) })
+    );
+  });
+
+  it("rejects a status change combined with other fields before writing anything", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+
+    const res = await callPatch({ isActive: false, name: "renamed" });
+
+    expect(res.status).toBe(400);
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(txUpdate).not.toHaveBeenCalled();
   });
 });

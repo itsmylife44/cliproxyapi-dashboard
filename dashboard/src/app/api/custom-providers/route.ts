@@ -7,7 +7,8 @@ import { encryptProviderKey } from "@/lib/providers/encrypt";
 import { z } from "zod";
 import { checkRateLimitWithPreset } from "@/lib/auth/rate-limit";
 import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
-import { ensureForceModelPrefix, syncCustomProviderToProxy } from "@/lib/providers/custom-provider-sync";
+import { pushStoredProviders } from "@/lib/providers/resync";
+import { CUSTOM_PROVIDER_VIEW_INCLUDE, toCustomProviderView } from "@/lib/providers/custom-provider-view";
 import { CreateCustomProviderSchema } from "@/lib/validation/schemas";
 import { Errors } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -30,45 +31,11 @@ export async function GET() {
           { isShared: true }
         ]
       },
-      include: {
-        models: true,
-        excludedModels: true,
-        user: { select: { id: true, username: true } }
-      },
+      include: CUSTOM_PROVIDER_VIEW_INCLUDE,
       orderBy: { sortOrder: "asc" }
     });
 
-    return NextResponse.json({
-      providers: providers.map(p => {
-        const isOwn = p.userId === session.userId;
-        const canSeeSecrets = isOwn || isAdmin;
-        const rawHeaders = (p.headers ?? {}) as Record<string, string>;
-        return {
-          id: p.id,
-          name: p.name,
-          providerId: p.providerId,
-          baseUrl: p.baseUrl,
-          prefix: p.prefix,
-          proxyUrl: p.proxyUrl,
-          groupId: p.groupId,
-          sortOrder: p.sortOrder,
-          // Redact headers for non-owner non-admin viewers — they can contain
-          // Authorization tokens and other secrets. Admins keep visibility so
-          // they can meaningfully edit a shared provider they don't own.
-          headers: canSeeSecrets ? p.headers : {},
-          hasHeaders: Object.keys(rawHeaders).length > 0,
-          models: p.models,
-          excludedModels: p.excludedModels,
-          hasEncryptedKey: p.apiKeyEncrypted !== null,
-          isShared: p.isShared,
-          isOwn,
-          ownerId: p.user.id,
-          ownerUsername: p.user.username,
-          createdAt: p.createdAt,
-          updatedAt: p.updatedAt,
-        };
-      })
-    });
+    return NextResponse.json({ providers: providers.map(p => toCustomProviderView(p, session.userId, isAdmin)) });
   } catch (error) {
     return Errors.internal("GET /api/custom-providers error", error);
   }
@@ -178,31 +145,15 @@ export async function POST(request: NextRequest) {
       ipAddress: extractIpAddress(request),
     });
 
-    // Prefix isolation only holds when CLIProxyAPI enforces prefixes; never push
-    // a non-admin provider before that is guaranteed.
-    if (!ownerIsAdmin && !(await ensureForceModelPrefix())) {
-      return NextResponse.json(
-        {
-          provider,
-          syncStatus: "failed",
-          syncMessage: "Backend sync failed - could not enable model prefix isolation",
-        },
-        { status: 201 }
-      );
-    }
-
-    const { syncStatus, syncMessage } = await syncCustomProviderToProxy({
-      providerId: provider.providerId,
-      prefix: provider.prefix,
-      baseUrl: provider.baseUrl,
-      apiKey: validated.apiKey ?? "",
-      proxyUrl: provider.proxyUrl,
-      headers: provider.headers as Record<string, string> | null,
-      models: provider.models,
-      excludedModels: provider.excludedModels
-    }, "create");
-
-    return NextResponse.json({ provider, syncStatus, syncMessage }, { status: 201 });
+    const [push] = await pushStoredProviders(
+      { id: provider.id },
+      new Map([[provider.providerId, validated.apiKey ?? ""]])
+    );
+    const syncStatus = push?.status === "ok" || push?.status === "unverified" ? push.status : "failed";
+    return NextResponse.json(
+      { provider, syncStatus, syncMessage: syncStatus === "ok" ? undefined : push?.reason },
+      { status: 201 }
+    );
 
   } catch (error) {
     if (error instanceof z.ZodError) {

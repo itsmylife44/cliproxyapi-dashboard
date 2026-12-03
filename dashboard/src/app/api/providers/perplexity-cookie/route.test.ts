@@ -16,8 +16,7 @@ vi.mock("@/lib/auth/origin", () => ({ validateOrigin: () => null }));
 vi.mock("@/lib/auth/rate-limit", () => ({
   checkRateLimitWithPreset: () => ({ allowed: true, retryAfterSeconds: 0 }),
 }));
-vi.mock("@/lib/providers/perplexity", () => ({ isPerplexityEnabled: () => true }));
-vi.mock("@/lib/providers/custom-provider-sync", () => ({ syncCustomProviderToProxy: vi.fn() }));
+vi.mock("@/lib/providers/perplexity", () => ({ isPerplexityEnabled: () => true, syncPerplexityProvider: vi.fn(async () => ({ status: "missing" })) }));
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));

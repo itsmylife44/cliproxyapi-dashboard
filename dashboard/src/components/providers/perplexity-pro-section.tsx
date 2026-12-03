@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
+import { cn, extractSyncProblem } from "@/lib/utils";
 import { API_ENDPOINTS } from "@/lib/api-endpoints";
 import { useTranslations } from "next-intl";
 
@@ -87,7 +87,10 @@ export function PerplexityProSection({ showToast }: PerplexityProSectionProps) {
         showToast(data.error?.message ?? data.error ?? t("toastPerplexityCookieSaveFailed"), "error");
         return;
       }
-      if (data.providerProvisioned) {
+      const syncProblem = extractSyncProblem(data, t("providerSyncUnconfirmed"));
+      if (syncProblem) {
+        showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
+      } else if (data.providerProvisioned) {
         showToast(t("toastPerplexitySavedProvisioned"), "success");
       } else {
         showToast(t("toastPerplexitySaved"), "success");
@@ -114,7 +117,10 @@ export function PerplexityProSection({ showToast }: PerplexityProSectionProps) {
         showToast(data.error?.message ?? data.error ?? t("toastPerplexityModelSyncFailed"), "error");
         return;
       }
-      if (data.created) {
+      const syncProblem = extractSyncProblem(data, t("providerSyncUnconfirmed"));
+      if (syncProblem) {
+        showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
+      } else if (data.created) {
         showToast(t("toastPerplexityProviderCreated", { count: data.modelCount }), "success");
       } else if (data.added?.length > 0 || data.removed?.length > 0) {
         const parts: string[] = [];

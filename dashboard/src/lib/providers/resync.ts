@@ -1,137 +1,166 @@
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { decryptProviderKey } from "@/lib/providers/encrypt";
 import {
+  applyProviderChanges,
   ensureForceModelPrefix,
-  removeCustomProvidersFromProxy,
-  syncCustomProviderToProxy,
+  withProviderListLock,
+  type ProxyProviderConfig,
 } from "@/lib/providers/custom-provider-sync";
 import { effectiveProviderPrefix } from "@/lib/providers/model-prefix";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { invalidateProxyModelsCache } from "@/lib/cache";
 import { logger } from "@/lib/logger";
 
 export interface ResyncResult {
   providerId: string;
   name: string;
-  status: "ok" | "skipped" | "failed";
+  /** `unverified`: written, but CLIProxyAPI could not be read to confirm what it holds. */
+  status: "ok" | "skipped" | "failed" | "unverified";
   reason?: string;
 }
 
-export async function resyncCustomProviders(userId?: string): Promise<ResyncResult[]> {
-  const providers = await prisma.customProvider.findMany({
-    where: userId ? { userId } : undefined,
-    include: { models: true, excludedModels: true },
-    orderBy: { sortOrder: "asc" },
-  });
+export const STORED_PROVIDER_INCLUDE = { models: true } as const;
 
-  if (providers.length === 0) return [];
+export type StoredProvider = Prisma.CustomProviderGetPayload<{ include: typeof STORED_PROVIDER_INCLUDE }>;
 
-  const results: ResyncResult[] = [];
-  const unsafeProviderIds: string[] = [];
-  // Resolved lazily on the first non-admin provider; see lib/providers/model-prefix.ts.
-  let prefixIsolation: boolean | null = null;
+type KeyResolution = { ok: true; apiKey: string } | { ok: false; status: "skipped" | "failed"; reason: string };
 
-  for (const provider of providers) {
-    // Rows stored before URL validation existed (or before the owner lost
-    // admin) must not be pushed back into CLIProxyAPI. Validate against the
-    // owner's current role and evict unsafe entries from the proxy.
-    const ownerIsAdmin = await isUserAdmin(provider.userId);
-    const urlError = await validateProviderEndpointUrls(
-      { baseUrl: provider.baseUrl, proxyUrl: provider.proxyUrl },
-      ownerIsAdmin
+/**
+ * The API key CLIProxyAPI gets for a stored provider. Keyless providers (e.g. local
+ * Ollama, apiKeyHash null by design) get "", so the payload shape stays stable.
+ * Rows hashed before encryption landed have no recoverable key: CLIProxyAPI keeps
+ * the key its entry already holds until the operator re-enters it.
+ */
+function resolveStoredProviderKey(provider: StoredProvider): KeyResolution {
+  if (provider.apiKeyHash === null) return { ok: true, apiKey: "" };
+  if (!provider.apiKeyEncrypted) return { ok: false, status: "skipped", reason: "no_encrypted_key" };
+  const decrypted = decryptProviderKey(provider.apiKeyEncrypted);
+  if (!decrypted) {
+    logger.error({ providerId: provider.providerId }, "Failed to decrypt custom provider API key");
+    return { ok: false, status: "failed", reason: "decrypt_failed" };
+  }
+  return { ok: true, apiKey: decrypted };
+}
+
+type ProviderPlan =
+  | { action: "upsert"; config: ProxyProviderConfig; key: KeyResolution }
+  | { action: "remove"; status: ResyncResult["status"]; reason: string }
+  | { action: "leave"; status: "failed"; reason: string };
+
+/** What CLIProxyAPI should hold for one stored provider under its owner's current role. */
+async function planProvider(
+  provider: StoredProvider,
+  prefixIsolation: () => Promise<boolean>,
+  knownApiKey: string | undefined
+): Promise<ProviderPlan> {
+  // Rows stored before URL validation existed (or before the owner lost admin)
+  // must not reach CLIProxyAPI: validate against the owner's current role.
+  const ownerIsAdmin = await isUserAdmin(provider.userId);
+  const urlError = await validateProviderEndpointUrls(
+    { baseUrl: provider.baseUrl, proxyUrl: provider.proxyUrl },
+    ownerIsAdmin
+  );
+  if (urlError) {
+    logger.warn(
+      { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError },
+      "Evicting custom provider with unsafe URL"
     );
-    if (urlError) {
-      logger.warn(
-        { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError },
-        "Resync: skipping custom provider with unsafe URL"
-      );
-      unsafeProviderIds.push(provider.providerId);
-      results.push({ providerId: provider.providerId, name: provider.name, status: "skipped", reason: "unsafe_url" });
-      continue;
-    }
+    return { action: "remove", status: "skipped", reason: "unsafe_url" };
+  }
 
-    // Non-admin providers are always namespaced under their providerId, and are
-    // only pushed once CLIProxyAPI enforces prefixes. Legacy rows get fixed here.
-    const prefix = effectiveProviderPrefix({
-      ownerIsAdmin,
+  // Non-admin providers are always namespaced under their providerId, and are
+  // only pushed once CLIProxyAPI enforces prefixes. Legacy rows get fixed here.
+  const prefix = effectiveProviderPrefix({
+    ownerIsAdmin,
+    providerId: provider.providerId,
+    requestedPrefix: provider.prefix,
+  });
+  if (!ownerIsAdmin) {
+    if (!(await prefixIsolation())) return { action: "remove", status: "failed", reason: "prefix_isolation_unavailable" };
+    if (provider.prefix !== prefix) {
+      await prisma.customProvider.update({ where: { id: provider.id }, data: { prefix } });
+      logger.info({ providerId: provider.providerId, prefix }, "Applied forced model prefix to non-admin provider");
+    }
+  }
+
+  const key: KeyResolution = knownApiKey !== undefined ? { ok: true, apiKey: knownApiKey } : resolveStoredProviderKey(provider);
+  return {
+    action: "upsert",
+    key,
+    config: {
       providerId: provider.providerId,
-      requestedPrefix: provider.prefix,
+      prefix,
+      baseUrl: provider.baseUrl,
+      apiKey: key.ok ? key.apiKey : null,
+      proxyUrl: provider.proxyUrl,
+      headers: provider.headers as Record<string, string> | null,
+      models: provider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias })),
+      disabled: !provider.isActive,
+    },
+  };
+}
+
+/**
+ * Makes CLIProxyAPI match the stored providers selected by `where`, under their owners' current roles:
+ * safe providers are written with their enabled state, unsafe or unisolatable ones are removed. The rows
+ * are read while holding the list lock, so a push always carries the latest stored state and a concurrent
+ * push cannot put back an older one. A row whose key the dashboard cannot recover keeps the key its
+ * CLIProxyAPI entry holds. One provider failing its checks does not hold back the others.
+ * `knownApiKeys` (by providerId) carries keys a request just supplied.
+ */
+export function pushStoredProviders(
+  where: Prisma.CustomProviderWhereInput,
+  knownApiKeys: ReadonlyMap<string, string> = new Map()
+): Promise<ResyncResult[]> {
+  return withProviderListLock(async () => {
+    const providers = await prisma.customProvider.findMany({
+      where,
+      include: STORED_PROVIDER_INCLUDE,
+      orderBy: { sortOrder: "asc" },
     });
-    if (!ownerIsAdmin) {
-      if (prefixIsolation === null) prefixIsolation = await ensureForceModelPrefix();
-      if (!prefixIsolation) {
-        unsafeProviderIds.push(provider.providerId);
-        results.push({
-          providerId: provider.providerId,
-          name: provider.name,
-          status: "failed",
-          reason: "prefix_isolation_unavailable",
-        });
-        continue;
-      }
-      if (provider.prefix !== prefix) {
-        await prisma.customProvider.update({ where: { id: provider.id }, data: { prefix } });
-        logger.info({ providerId: provider.providerId, prefix }, "Resync: applied forced model prefix to non-admin provider");
+    if (providers.length === 0) return [];
+
+    // Resolved once, on the first non-admin provider; see lib/providers/model-prefix.ts.
+    let prefixIsolation: Promise<boolean> | null = null;
+    const ensurePrefixIsolation = () => (prefixIsolation ??= ensureForceModelPrefix());
+
+    const planned: Array<{ provider: StoredProvider; plan: ProviderPlan }> = [];
+    for (const provider of providers) {
+      try {
+        planned.push({ provider, plan: await planProvider(provider, ensurePrefixIsolation, knownApiKeys.get(provider.providerId)) });
+      } catch (err) {
+        logger.error({ err, providerId: provider.providerId }, "Custom provider check threw");
+        planned.push({ provider, plan: { action: "leave", status: "failed", reason: "check_threw" } });
       }
     }
 
-    // Keyless providers (e.g. local Ollama): apiKeyHash is null by design.
-    // Sync them with an empty key — Management API payload shape stays stable
-    // and downstream consumers see a consistent "api-key-entries": [{ "api-key": "" }].
-    // See PATCH /api/custom-providers/[id] for the matching read-path logic.
-    const isKeyless = provider.apiKeyHash === null;
-    let apiKey = "";
+    const sync = await applyProviderChanges({
+      upsert: planned.flatMap(({ plan }) => (plan.action === "upsert" ? [plan.config] : [])),
+      remove: planned.flatMap(({ provider, plan }) => (plan.action === "remove" ? [provider.providerId] : [])),
+    });
 
-    if (!isKeyless) {
-      if (!provider.apiKeyEncrypted) {
-        // Legacy row: hash was stored before encryption landed. Operator must
-        // re-enter the key once so we can encrypt it; skip for now.
-        results.push({ providerId: provider.providerId, name: provider.name, status: "skipped", reason: "no_encrypted_key" });
-        continue;
+    return planned.map(({ provider, plan }): ResyncResult => {
+      const base = { providerId: provider.providerId, name: provider.name };
+      if (plan.action === "leave") return { ...base, status: plan.status, reason: plan.reason };
+      if (sync.syncStatus !== "ok") return { ...base, status: sync.syncStatus, reason: sync.syncMessage };
+      // Evicted: an active row cannot serve; an inactive one is off, which is all it needs, but was not written.
+      if (plan.action === "remove") return { ...base, status: provider.isActive ? plan.status : "skipped", reason: plan.reason };
+      // Not in CLIProxyAPI and no key to add it with: a disabled row is already off, an active one cannot serve.
+      if (!plan.key.ok && sync.absent.includes(provider.providerId) && provider.isActive) {
+        return { ...base, status: plan.key.status, reason: plan.key.reason };
       }
+      return { ...base, status: "ok" };
+    });
+  });
+}
 
-      const decrypted = decryptProviderKey(provider.apiKeyEncrypted);
-      if (!decrypted) {
-        results.push({ providerId: provider.providerId, name: provider.name, status: "failed", reason: "decrypt_failed" });
-        logger.error({ providerId: provider.providerId }, "Resync: failed to decrypt API key");
-        continue;
-      }
-      apiKey = decrypted;
-    }
-
-    try {
-      const { syncStatus, syncMessage } = await syncCustomProviderToProxy({
-        providerId: provider.providerId,
-        prefix,
-        baseUrl: provider.baseUrl,
-        apiKey,
-        proxyUrl: provider.proxyUrl,
-        headers: provider.headers as Record<string, string> | null,
-        models: provider.models,
-        excludedModels: provider.excludedModels,
-      }, "update");
-
-      results.push({ providerId: provider.providerId, name: provider.name, status: syncStatus, reason: syncMessage });
-    } catch (err) {
-      logger.error({ err, providerId: provider.providerId }, "Resync: sync threw");
-      results.push({ providerId: provider.providerId, name: provider.name, status: "failed", reason: "sync_threw" });
-    }
-  }
-
-  if (unsafeProviderIds.length > 0) {
-    const removal = await removeCustomProvidersFromProxy(unsafeProviderIds);
-    if (removal.syncStatus !== "ok") {
-      logger.error({ providerIds: unsafeProviderIds }, "Resync: failed to evict unsafe providers from CLIProxyAPI");
-    }
-  }
-
-  invalidateProxyModelsCache();
-
-  const synced = results.filter(r => r.status === "ok").length;
-  const skipped = results.filter(r => r.status === "skipped").length;
-  const failed = results.filter(r => r.status === "failed").length;
-  logger.info({ synced, skipped, failed }, "Custom provider resync completed");
-
+export async function resyncCustomProviders(userId?: string): Promise<ResyncResult[]> {
+  const results = await pushStoredProviders(userId ? { userId } : {});
+  const count = (status: ResyncResult["status"]) => results.filter((r) => r.status === status).length;
+  logger.info(
+    { synced: count("ok"), skipped: count("skipped"), failed: count("failed"), unverified: count("unverified") },
+    "Custom provider resync completed"
+  );
   return results;
 }

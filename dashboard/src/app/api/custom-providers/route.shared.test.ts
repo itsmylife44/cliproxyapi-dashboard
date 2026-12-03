@@ -35,9 +35,9 @@ vi.mock("@/lib/audit", () => ({
 
 vi.mock("@/lib/providers/hash", () => ({ hashProviderKey: vi.fn(() => "hash") }));
 vi.mock("@/lib/providers/encrypt", () => ({ encryptProviderKey: vi.fn(() => "enc") }));
-vi.mock("@/lib/providers/custom-provider-sync", () => ({
-  syncCustomProviderToProxy: vi.fn(async () => ({ syncStatus: "ok" as const, syncMessage: "" })),
-  ensureForceModelPrefix: vi.fn(async () => true),
+vi.mock("@/lib/providers/resync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/providers/resync")>()),
+  pushStoredProviders: vi.fn(async () => [{ providerId: "x-id", name: "x", status: "ok" }]),
 }));
 
 vi.mock("@/lib/providers/model-prefix", async () => ({

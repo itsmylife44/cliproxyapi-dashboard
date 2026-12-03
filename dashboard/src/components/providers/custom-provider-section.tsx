@@ -8,7 +8,7 @@ import { ProviderGroupModal } from "@/components/providers/provider-group-modal"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GroupList } from "@/components/providers/group-list";
 import { UngroupedList } from "@/components/providers/ungrouped-list";
-import { extractApiError } from "@/lib/utils";
+import { extractApiError, extractSyncProblem } from "@/lib/utils";
 import { API_ENDPOINTS } from "@/lib/api-endpoints";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
@@ -39,6 +39,7 @@ export interface CustomProvider {
   sortOrder: number;
   hasEncryptedKey: boolean;
   isShared?: boolean;
+  isActive: boolean;
   isOwn?: boolean;
   ownerUsername?: string | null;
   createdAt: string;
@@ -161,6 +162,26 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
       }
       return next;
     });
+  };
+
+  const handleToggleProviderActive = async (provider: CustomProvider) => {
+    try {
+      const res = await fetch(`/api/custom-providers/${provider.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !provider.isActive }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(extractApiError(data, t("toastProviderUpdateFailed")), "error");
+      } else {
+        const syncProblem = extractSyncProblem(data, t("providerSyncUnconfirmed"));
+        if (syncProblem) showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
+      }
+      void loadProviderData();
+    } catch {
+      showToast(t("toastNetworkError"), "error");
+    }
   };
 
   const handleToggleGroupActive = async (groupId: string, currentIsActive: boolean) => {
@@ -309,7 +330,10 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
       if (!res.ok) {
         showToast(t("toastProviderReorderFailed"), "error");
         void loadProviderData();
+        return;
       }
+      const syncProblem = extractSyncProblem(await res.json().catch(() => null), t("providerSyncUnconfirmed"));
+      if (syncProblem) showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
     } catch {
       showToast(t("toastNetworkError"), "error");
       void loadProviderData();
@@ -418,6 +442,7 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
               onMoveGroupUp={handleMoveGroupUp}
               onMoveGroupDown={handleMoveGroupDown}
               onEditProvider={handleCustomProviderEdit}
+              onToggleProviderActive={handleToggleProviderActive}
               onDeleteProvider={handleCustomProviderDelete}
               onMoveProviderUp={handleMoveProviderUp}
               onMoveProviderDown={handleMoveProviderDown}
@@ -426,6 +451,7 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
             <UngroupedList
               providers={ungroupedProviders}
               onEditProvider={handleCustomProviderEdit}
+              onToggleProviderActive={handleToggleProviderActive}
               onDeleteProvider={handleCustomProviderDelete}
               onMoveProviderUp={handleMoveProviderUp}
               onMoveProviderDown={handleMoveProviderDown}

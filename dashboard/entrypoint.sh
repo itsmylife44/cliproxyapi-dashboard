@@ -301,6 +301,7 @@ async function migrate() {
         FOREIGN KEY ("groupId") REFERENCES "provider_groups"("id") ON DELETE SET NULL;
     EXCEPTION WHEN duplicate_object THEN NULL; END $$;
     CREATE INDEX IF NOT EXISTS "custom_providers_groupId_idx" ON "custom_providers"("groupId");
+    ALTER TABLE "custom_providers" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
 
     -- Custom provider models table (model mappings for custom providers)
     CREATE TABLE IF NOT EXISTS "custom_provider_models" (

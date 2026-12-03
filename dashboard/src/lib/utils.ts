@@ -10,6 +10,18 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** JSON with object keys sorted, so equal values serialize equally regardless of key order. */
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  const pairs = Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`);
+  return `{${pairs.join(",")}}`;
+}
+
 /** `value` if it is one of `allowed`. */
 export function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
   return (allowed as readonly unknown[]).includes(value) ? (value as T) : undefined;
@@ -46,4 +58,13 @@ export function extractApiError(data: unknown, fallback: string): string {
     if (typeof err.message === "string") return err.message;
   }
   return fallback;
+}
+
+/**
+ * Why a saved change is not confirmed in CLIProxyAPI, from a `{ syncStatus, syncMessage }` response;
+ * null when it is. `fallback` covers a missing message.
+ */
+export function extractSyncProblem(data: unknown, fallback: string): string | null {
+  if (!isRecord(data) || data.syncStatus === undefined || data.syncStatus === "ok") return null;
+  return typeof data.syncMessage === "string" && data.syncMessage ? data.syncMessage : fallback;
 }

@@ -171,6 +171,7 @@ export interface BackupCustomProvider {
   prefix: string | null;
   proxyUrl: string | null;
   headers: unknown | null;
+  isActive?: boolean;
   createdAt: string;
   updatedAt: string;
 }

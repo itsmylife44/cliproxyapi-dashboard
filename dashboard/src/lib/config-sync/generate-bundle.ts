@@ -10,7 +10,7 @@ import { validateSlimConfig, type OhMyOpenCodeSlimFullConfig } from "@/lib/confi
 import type { ConfigData, OAuthAccount } from "@/lib/config-generators/shared";
 import { proxyModelsCache, CACHE_TTL, CACHE_KEYS } from "@/lib/cache";
 import { fetchWithRetry } from "@/lib/fetch-utils";
-import { isRecord } from "@/lib/utils";
+import { isRecord, stableStringify } from "@/lib/utils";
 import { resolvePluginList } from "@/lib/config-generators/upstream/plugins";
 
 async function fetchProxyModelsCached(proxyUrl: string, apiKey: string): Promise<ProxyModel[]> {
@@ -26,22 +26,6 @@ async function fetchProxyModelsCached(proxyUrl: string, apiKey: string): Promise
 interface ManagementFetchParams {
   path: string;
 }
-
-function stableStringify(obj: unknown): string {
-  if (obj === null || typeof obj !== "object") {
-    return JSON.stringify(obj);
-  }
-  if (Array.isArray(obj)) {
-    return "[" + obj.map(stableStringify).join(",") + "]";
-  }
-  const sortedKeys = Object.keys(obj as Record<string, unknown>).sort();
-  const pairs = sortedKeys.map(
-    (key) =>
-      JSON.stringify(key) + ":" + stableStringify((obj as Record<string, unknown>)[key])
-  );
-  return "{" + pairs.join(",") + "}";
-}
-
 
 function readStringArray(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
@@ -295,6 +279,7 @@ export async function generateConfigBundle(userId: string, syncApiKey?: string |
      fetchModelsDevLimits(),
     prisma.customProvider.findMany({
       where: {
+        isActive: true,
         OR: [
           { userId },
           { isShared: true }

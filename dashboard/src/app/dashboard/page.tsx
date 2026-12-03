@@ -176,6 +176,7 @@ export default async function QuickStartPage() {
     session
       ? prisma.customProvider.findMany({
           where: {
+            isActive: true,
             OR: [
               { userId: session.userId },
               { isShared: true }

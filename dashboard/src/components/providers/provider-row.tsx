@@ -12,6 +12,7 @@ interface ProviderRowProps {
   isLast: boolean;
   index: number;
   onEdit: (provider: CustomProvider) => void;
+  onToggleActive: (provider: CustomProvider) => void;
   onDelete: (providerId: string) => void;
   onMoveUp: (providerId: string, groupId: string | null, index: number) => void;
   onMoveDown: (providerId: string, groupId: string | null, index: number) => void;
@@ -23,6 +24,7 @@ export function ProviderRow({
   isLast,
   index,
   onEdit,
+  onToggleActive,
   onDelete,
   onMoveUp,
   onMoveDown,
@@ -37,6 +39,17 @@ export function ProviderRow({
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <p className="truncate text-sm font-medium text-[var(--text-primary)]">{provider.name}</p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={provider.isActive}
+            onClick={() => onToggleActive(provider)}
+            disabled={!canMutate}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--surface-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] disabled:opacity-60"
+          >
+            <span className={`size-1.5 rounded-full ${provider.isActive ? "bg-emerald-500" : "bg-[var(--text-muted)]"}`} />
+            {provider.isActive ? t("statusActive") : t("statusDisabled")}
+          </button>
           {!provider.hasEncryptedKey && (
             <span
               title={t("resaveBadgeTitle")}

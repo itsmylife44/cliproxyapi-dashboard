@@ -4,6 +4,7 @@
 
 ### Dashboard
 
+- Turn a custom provider off and on from its row. Turning it off sets CLIProxyAPI's own `disabled` flag and keeps the provider and its key, so it can be turned back on later, including for providers whose key was saved before encryption. The dashboard checks that CLIProxyAPI applied the change (it needs CLIProxyAPI v6.9.39 or later) and otherwise keeps the old status.
 - Show provider capacity cards above per-account quotas, with consistent capacity meters and no placeholders for unsupported windows.
 - Match dashboard page headings and tabs to Usage, and show provider cost shares only in the By Provider ledger.
 - Keep quota search responsive and preserve filters in the URL without navigating away from the current view.

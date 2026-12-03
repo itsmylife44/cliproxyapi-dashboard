@@ -27,6 +27,22 @@
 - Preserve API key restrictions when exporting and restoring backups.
 - Honor the selected model list in generated Oh My Pi and Claude Code configurations.
 
+## [0.1.94](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.93...dashboard-v0.1.94) (2026-12-03)
+
+
+### Features
+
+* **quota:** short/long-term auto-reset panel, per-model window estimates, in-process scheduler ([#368](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/368)) ([ec7c259](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/ec7c259069408478e57f3e14ca68b03ba5cc7db1))
+* **quota:** show OpenCode Go usage for custom providers ([#375](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/375)) ([030850c](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/030850cc25640bd1b6ac21b3c72c815ecc71c88a))
+* **usage:** show estimated cost per model under each API key ([#374](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/374)) ([4577f95](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/4577f95b4b0e479c07abc6d5729818c18baf383b))
+
+
+### Bug Fixes
+
+* **quota:** pool provider window capacity with arithmetic mean ([#372](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/372)) ([57894a2](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/57894a228f46068ba834c06cc74f678b7bbd09b0)), closes [#353](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/353)
+* **security:** guard provider URLs by owner role; drop local-provider flags ([#373](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/373)) ([377c5d9](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/377c5d9da8f6881c9aa02292e0d3fa23e54f1bf6))
+* **security:** revalidate stored provider URLs on every PATCH ([#378](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/378)) ([1e08e40](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/1e08e40a5251c1953d6b15437435cddbf1ad5df7))
+
 ## [0.1.93](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.92...dashboard-v0.1.93) (2026-11-30)
 
 

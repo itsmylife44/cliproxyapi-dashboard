@@ -13,6 +13,8 @@ interface ModelMapping {
 interface ModelMappingsProps {
   models: ModelMapping[];
   saving: boolean;
+  /** Discovery adds the models; the user may still rename aliases and remove (and so exclude) models. */
+  autoDiscover: boolean;
   error: string;
   onAddModelMapping: () => void;
   onRemoveModelMapping: (index: number) => void;
@@ -22,6 +24,7 @@ interface ModelMappingsProps {
 export function ModelMappings({
   models,
   saving,
+  autoDiscover,
   error,
   onAddModelMapping,
   onRemoveModelMapping,
@@ -33,9 +36,9 @@ export function ModelMappings({
     <div>
       <div className="mb-2 flex items-center justify-between">
         <label htmlFor="models" className="text-sm font-semibold text-[var(--text-primary)]">
-          {t("modelMappingsLabel")} <span className="text-red-500">*</span>
+          {t("modelMappingsLabel")}{!autoDiscover && <> <span className="text-red-500">*</span></>}
         </label>
-        <Button variant="ghost" onClick={onAddModelMapping} className="px-3 py-1.5 text-xs" disabled={saving}>
+        <Button variant="ghost" onClick={onAddModelMapping} className="px-3 py-1.5 text-xs" disabled={saving || autoDiscover}>
           {t("addModelButton")}
         </Button>
       </div>
@@ -48,7 +51,7 @@ export function ModelMappings({
               value={model.upstreamName}
               onChange={(val) => onUpdateModelMapping(idx, "upstreamName", val)}
               placeholder={t("modelUpstreamPlaceholder")}
-              disabled={saving}
+              disabled={saving || autoDiscover}
               className="flex-1"
             />
             <Input
@@ -60,7 +63,7 @@ export function ModelMappings({
               disabled={saving}
               className="flex-1"
             />
-            {models.length > 1 && (
+            {(models.length > 1 || autoDiscover) && (
               <Button variant="danger" onClick={() => onRemoveModelMapping(idx)} className="px-3 shrink-0" disabled={saving}>
                 ✕
               </Button>
@@ -68,8 +71,12 @@ export function ModelMappings({
           </div>
         ))}
       </div>
-      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
-      {!error && <p className="mt-1.5 text-xs text-[var(--text-muted)]">{t("modelMappingsHint")}</p>}
+      {error && !autoDiscover && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
+      {(!error || autoDiscover) && (
+        <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+          {autoDiscover ? t("modelMappingsAutoDiscoverHint") : t("modelMappingsHint")}
+        </p>
+      )}
     </div>
   );
 }

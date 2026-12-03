@@ -5,6 +5,7 @@
 ### Dashboard
 
 - Turn a custom provider off and on from its row. Turning it off sets CLIProxyAPI's own `disabled` flag and keeps the provider and its key, so it can be turned back on later, including for providers whose key was saved before encryption. The dashboard checks that CLIProxyAPI applied the change (it needs CLIProxyAPI v6.9.39 or later) and otherwise keeps the old status.
+- Keep a custom provider's models current: with auto-discovery on, the dashboard lists the provider's models when it is saved and every hour and adds newly listed ones. Nothing is removed automatically; removing a model in the editor also excludes it, so it is not added back. Excluded model patterns now take effect: models whose upstream name or alias matches are left out of CLIProxyAPI, the dashboard's model list and generated configs (CLIProxyAPI ignores `excluded-models` on OpenAI-compatible providers). Saving is refused when exclusions would leave a provider with no models. Saving a provider that changed since the editor opened it is refused instead of overwriting the change; API clients may send the `updatedAt` they read to get the same check.
 - Show provider capacity cards above per-account quotas, with consistent capacity meters and no placeholders for unsupported windows.
 - Match dashboard page headings and tabs to Usage, and show provider cost shares only in the By Provider ledger.
 - Keep quota search responsive and preserve filters in the URL without navigating away from the current view.

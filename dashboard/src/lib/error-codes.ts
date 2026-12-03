@@ -73,6 +73,9 @@ export const ERROR_CODE = {
   /** Generic resource already exists */
   RESOURCE_ALREADY_EXISTS: "RESOURCE_ALREADY_EXISTS",
 
+  /** The resource changed since the client read it; reload and edit the current version */
+  RESOURCE_CHANGED: "RESOURCE_CHANGED",
+
   /** Initial setup has already been completed */
   SETUP_ALREADY_COMPLETED: "SETUP_ALREADY_COMPLETED",
 

@@ -10,6 +10,7 @@ import { evaluateAutoResetsForAccounts } from "@/lib/quota/auto-reset";
 import { primeIdleWindows } from "@/lib/quota/auto-prime";
 import { runUsageCollection } from "@/lib/usage/collect";
 import { resyncCustomProviders } from "@/lib/providers/resync";
+import { MODEL_AUTO_DISCOVERY_INTERVAL_MS, runModelAutoDiscovery } from "@/lib/providers/model-auto-discovery";
 import { logger } from "@/lib/logger";
 
 const TICK_MS = 60_000;
@@ -143,6 +144,7 @@ export function registerNodeInstrumentation() {
     () => getCheckIntervalMs().catch(() => FALLBACK_QUOTA_INTERVAL_MS),
     runQuotaCycle
   );
+  scheduleTask("model-auto-discovery", MODEL_AUTO_DISCOVERY_INTERVAL_MS, runModelAutoDiscovery);
   startCentralScheduler();
 
   scheduleTimeout(() => {

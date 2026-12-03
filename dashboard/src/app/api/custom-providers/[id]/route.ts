@@ -5,14 +5,16 @@ import { prisma } from "@/lib/db";
 import { hashProviderKey } from "@/lib/providers/hash";
 import { encryptProviderKey } from "@/lib/providers/encrypt";
 import { z } from "zod";
+import { checkRateLimitWithPreset } from "@/lib/auth/rate-limit";
 import { AUDIT_ACTION, extractIpAddress, logAuditAsync } from "@/lib/audit";
 import { applyProviderChanges, withProviderListLock } from "@/lib/providers/custom-provider-sync";
 import { effectiveProviderPrefix, hasPrefixConflict } from "@/lib/providers/model-prefix";
 import { ERROR_CODE, Errors, apiError, apiSuccess } from "@/lib/errors";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
-import { HttpUrlSchema } from "@/lib/validation/schemas";
-import { pushStoredProviders, STORED_PROVIDER_INCLUDE } from "@/lib/providers/resync";
+import { ExcludedModelPatternsSchema, HttpUrlSchema, ProviderModelMappingsSchema } from "@/lib/validation/schemas";
+import { pushedModels, pushStoredProviders, resolveStoredProviderKey, STORED_PROVIDER_INCLUDE } from "@/lib/providers/resync";
+import { AutoDiscoveryCapError, checkAutoDiscoverySlot, claimAutoDiscoverySlot, discoverModelsForProvider } from "@/lib/providers/model-auto-discovery";
 import { logger } from "@/lib/logger";
 
 const UpdateCustomProviderSchema = z.object({
@@ -23,13 +25,13 @@ const UpdateCustomProviderSchema = z.object({
   proxyUrl: z.string().optional(),
   groupId: z.string().nullable().optional(),
   headers: z.record(z.string(), z.string()).optional(),
-  models: z.array(z.object({
-    upstreamName: z.string().min(1),
-    alias: z.string().min(1)
-  })).min(1, "At least one model mapping is required").optional(),
-  excludedModels: z.array(z.string()).optional(),
+  models: ProviderModelMappingsSchema.optional(),
+  excludedModels: ExcludedModelPatternsSchema.optional(),
   isShared: z.boolean().optional(),
-  isActive: z.boolean().optional()
+  isActive: z.boolean().optional(),
+  autoDiscoverModels: z.boolean().optional(),
+  /** The `updatedAt` the editor loaded; an edit made against an older row is refused. Defaults to the row this request read. */
+  updatedAt: z.coerce.date().optional(),
 });
 
 type StatusChangeOutcome =
@@ -50,7 +52,8 @@ function applyStatusChange(id: string, to: boolean): Promise<StatusChangeOutcome
     if (row.isActive !== to) await prisma.customProvider.update({ where: { id }, data: { isActive: to } });
     const [push] = await pushStoredProviders({ id });
     if (push?.status === "ok" || push?.status === "unverified") return { outcome: push.status, from: row.isActive, reason: push.reason };
-    // An inactive row is only ever `skipped` when its entry was evicted, and an evicted provider is off.
+    // An inactive row is `skipped` only when resync removed its entry for an unsafe URL, and a provider
+    // with no entry is off.
     if (!to && push?.status === "skipped") return { outcome: "ok", from: row.isActive };
 
     await prisma.customProvider.update({ where: { id }, data: { isActive: row.isActive } });
@@ -140,6 +143,16 @@ export async function PATCH(
       });
     }
 
+    // Status changes are not rate-limited: only edits can make the dashboard list an upstream.
+    const rateLimit = checkRateLimitWithPreset(request, "custom-providers", "CUSTOM_PROVIDERS");
+    if (!rateLimit.allowed) {
+      return Errors.rateLimited(rateLimit.retryAfterSeconds);
+    }
+    const loadedAt = validated.updatedAt ?? existingProvider.updatedAt;
+    if (loadedAt.getTime() !== existingProvider.updatedAt.getTime()) {
+      return apiError(ERROR_CODE.RESOURCE_CHANGED, "Provider changed since it was opened; reload and try again", 409);
+    }
+
     // The prefix follows the provider OWNER's role, not the editor's: a
     // non-admin's provider stays namespaced even when an admin edits it.
     const ownerIsAdmin = isOwner ? isAdmin : await isUserAdmin(existingProvider.userId);
@@ -164,7 +177,7 @@ export async function PATCH(
     );
     if (urlError) {
       logger.warn({ userId: session.userId, baseUrl: validated.baseUrl }, "Rejected custom provider URL");
-      return Errors.validation(urlError);
+      return Errors.validation(urlError.message);
     }
 
     if (validated.name) {
@@ -191,8 +204,58 @@ export async function PATCH(
       }
     }
 
+    const turningDiscoveryOn = validated.autoDiscoverModels === true && !existingProvider.autoDiscoverModels;
+    // Checked before listing so a capped owner never triggers an upstream fetch; the claim below is authoritative.
+    if (turningDiscoveryOn) await checkAutoDiscoverySlot(prisma, existingProvider.userId, ownerIsAdmin);
+
+    const autoDiscover = validated.autoDiscoverModels ?? existingProvider.autoDiscoverModels;
+    const excludedPatterns = validated.excludedModels ?? existingProvider.excludedModels.map((entry) => entry.pattern);
+    const excludedModels = excludedPatterns.map((pattern) => ({ pattern }));
+    const storedModels = validated.models ?? existingProvider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias }));
+    let models = storedModels;
+    const storedKey = resolveStoredProviderKey(existingProvider);
+    // Discovery reruns only when an input it depends on actually changed versus what is stored;
+    // a modal that echoes current values back must not trigger an upstream fetch.
+    const discoveryInputsChanged =
+      turningDiscoveryOn ||
+      (validated.baseUrl !== undefined && validated.baseUrl !== existingProvider.baseUrl) ||
+      (validated.apiKey !== undefined && validated.apiKey !== (storedKey.ok ? storedKey.apiKey : undefined)) ||
+      (validated.headers !== undefined && JSON.stringify(validated.headers) !== JSON.stringify(existingProvider.headers)) ||
+      (validated.excludedModels !== undefined && validated.excludedModels.join("\u0000") !== existingProvider.excludedModels.map((entry) => entry.pattern).join("\u0000"));
+    let listingError: string | undefined;
+    if (autoDiscover && discoveryInputsChanged) {
+      const discovered = await discoverModelsForProvider({
+        providerId: existingProvider.providerId,
+        endpoint: {
+          baseUrl: validated.baseUrl ?? existingProvider.baseUrl,
+          apiKey: validated.apiKey ?? (storedKey.ok ? storedKey.apiKey : undefined),
+          headers: validated.headers ?? (existingProvider.headers as Record<string, string> | null),
+        },
+        ownerUserId: existingProvider.userId,
+        currentModels: storedModels,
+        excludedPatterns,
+      });
+      if (discovered.ok) models = discovered.models;
+      else listingError = discovered.message;
+    }
+    if (pushedModels({ models, excludedModels }).length === 0) {
+      return Errors.validation(
+        listingError
+          ? `The model listing failed (${listingError}) and no stored model is left to serve`
+          : models.length === 0
+            ? "At least one model mapping is required"
+            : "Excluded patterns would remove every model"
+      );
+    }
+    const modelsChanged = validated.models !== undefined || models !== storedModels;
+
     const provider = await prisma.$transaction(async (tx) => {
-      if (validated.models) {
+      // Claims the row only if it is still the version the editor loaded; every write to the row,
+      // including the hourly pass adding models, bumps updatedAt, so nothing written meanwhile is lost.
+      const claim = await tx.customProvider.updateMany({ where: { id, updatedAt: loadedAt }, data: { updatedAt: new Date() } });
+      if (claim.count === 0) return null;
+      if (turningDiscoveryOn) await claimAutoDiscoverySlot(tx, existingProvider.userId, ownerIsAdmin);
+      if (modelsChanged) {
         await tx.customProviderModel.deleteMany({ where: { customProviderId: id } });
       }
       if (validated.excludedModels !== undefined) {
@@ -212,8 +275,9 @@ export async function PATCH(
           proxyUrl: validated.proxyUrl,
           groupId: validated.groupId,
           ...(validated.isShared !== undefined ? { isShared: validated.isShared } : {}),
+          autoDiscoverModels: validated.autoDiscoverModels,
           headers: validated.headers,
-          models: validated.models ? { create: validated.models } : undefined,
+          models: modelsChanged ? { create: models } : undefined,
           excludedModels: validated.excludedModels !== undefined ? {
             create: validated.excludedModels.map(p => ({ pattern: p }))
           } : undefined
@@ -221,12 +285,16 @@ export async function PATCH(
         include: STORED_PROVIDER_INCLUDE,
       });
     });
+    if (!provider) {
+      return apiError(ERROR_CODE.RESOURCE_CHANGED, "Provider changed since it was opened; reload and try again", 409);
+    }
 
     const [push] = await pushStoredProviders(
       { id },
       validated.apiKey !== undefined ? new Map([[provider.providerId, validated.apiKey]]) : undefined
     );
     const syncStatus = push?.status === "ok" || push?.status === "unverified" ? push.status : "failed";
+    const syncMessage = syncStatus === "ok" ? undefined : push?.reason;
 
     logAuditAsync({
       userId: session.userId,
@@ -243,11 +311,14 @@ export async function PATCH(
       ipAddress: extractIpAddress(request),
     });
 
-    return apiSuccess({ provider, syncStatus, syncMessage: syncStatus === "ok" ? undefined : push?.reason });
+    return apiSuccess({ provider, syncStatus, syncMessage, listingError });
 
   } catch (error) {
     if (error instanceof z.ZodError) {
       return Errors.zodValidation(error.issues);
+    }
+    if (error instanceof AutoDiscoveryCapError) {
+      return Errors.validation(error.message);
     }
     return Errors.internal("PATCH /api/custom-providers/[id] error", error);
   }

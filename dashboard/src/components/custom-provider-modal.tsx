@@ -5,7 +5,8 @@ import { Modal, ModalHeader, ModalTitle, ModalContent, ModalFooter } from "@/com
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { API_ENDPOINTS } from "@/lib/api-endpoints";
-import { extractApiError, extractSyncProblem } from "@/lib/utils";
+import { extractApiError, extractSyncProblem, isRecord } from "@/lib/utils";
+import { ERROR_CODE } from "@/lib/error-codes";
 import { BasicFields } from "@/components/custom-providers/basic-fields";
 import { HeadersSection } from "@/components/custom-providers/headers-section";
 import { ModelDiscovery } from "@/components/custom-providers/model-discovery";
@@ -38,6 +39,8 @@ interface CustomProvider {
   excludedModels: { pattern: string }[];
   groupId: string | null;
   isShared?: boolean;
+  autoDiscoverModels?: boolean;
+  updatedAt?: string;
 }
 
 interface CustomProviderModalProps {
@@ -78,6 +81,10 @@ function isValidBaseUrl(value: string): boolean {
   }
 }
 
+function headerEntriesToRecord(entries: HeaderEntry[]): Record<string, string> {
+  return Object.fromEntries(entries.filter((h) => h.key && h.value).map((h) => [h.key, h.value]));
+}
+
 export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: CustomProviderModalProps) {
   const { showToast } = useToast();
   const isEdit = !!provider;
@@ -102,6 +109,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
   const [groupId, setGroupId] = useState<string | null>(null);
   const [groups, setGroups] = useState<{id: string; name: string; color: string | null}[]>([]);
   const [isShared, setIsShared] = useState(false);
+  const [autoDiscoverModels, setAutoDiscoverModels] = useState(false);
 
   const [errors, setErrors] = useState({
     name: "",
@@ -141,6 +149,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     setShowFetchedModels(false);
     setGroupId(null);
     setIsShared(false);
+    setAutoDiscoverModels(false);
   }, []);
 
   useEffect(() => {
@@ -156,6 +165,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       excludedModelIds.current = provider.excludedModels.map(() => nextId());
       setGroupId(provider.groupId);
       setIsShared(provider.isShared === true);
+      setAutoDiscoverModels(provider.autoDiscoverModels === true);
       setApiKey("");
       return;
     }
@@ -170,12 +180,21 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     }
   };
 
+  const handleAutoDiscoverChange = (enabled: boolean) => {
+    setAutoDiscoverModels(enabled);
+    if (enabled) {
+      setErrors(prev => prev.models ? { ...prev, models: "" } : prev);
+      setShowFetchedModels(false);
+      setFetchedModels([]);
+    }
+  };
+
   const validate = () => {
     const newErrors = {
       name: name.length === 0 ? t("validationNameRequired") : name.length > 100 ? t("validationNameMaxLength") : "",
       providerId: !/^[a-z0-9-]+$/.test(providerId) ? t("validationProviderIdInvalid") : "",
       baseUrl: !isValidBaseUrl(baseUrl) ? t("validationBaseUrlInvalid") : "",
-      models: models.filter(m => m.upstreamName && m.alias).length === 0 ? t("validationModelsRequired") : ""
+      models: !autoDiscoverModels && models.filter(m => m.upstreamName && m.alias).length === 0 ? t("validationModelsRequired") : ""
     };
 
     setErrors(newErrors);
@@ -188,10 +207,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     setSaving(true);
 
     const validModels = models.filter(m => m.upstreamName && m.alias);
-    const headersObj = headers.reduce((acc, h) => {
-      if (h.key && h.value) acc[h.key] = h.value;
-      return acc;
-    }, {} as Record<string, string>);
+    const headersObj = headerEntriesToRecord(headers);
 
     const payload = {
       name,
@@ -201,12 +217,16 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       prefix: prefix || undefined,
       proxyUrl: proxyUrl || undefined,
       headers: Object.keys(headersObj).length > 0 ? headersObj : undefined,
+      // Mappings typed alongside auto-discovery are kept: discovery adds to them instead of
+      // replacing them with an empty list.
       models: validModels,
       excludedModels: excludedModels.filter(e => e.trim()),
       groupId: groupId || null,
+      autoDiscoverModels,
       ...(isAdmin && (!isEdit || isShared !== (provider?.isShared === true))
         ? { isShared }
-        : {})
+        : {}),
+      ...(isEdit ? { updatedAt: provider.updatedAt } : {})
     };
 
     try {
@@ -220,8 +240,11 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       });
 
       if (response.ok) {
-        const syncProblem = extractSyncProblem(await response.json().catch(() => null), t("providerSyncUnconfirmed"));
+        const data: unknown = await response.json().catch(() => null);
+        const syncProblem = extractSyncProblem(data, t("providerSyncUnconfirmed"));
+        const listingError = isRecord(data) && typeof data.listingError === "string" ? data.listingError : null;
         if (syncProblem) showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
+        else if (listingError) showToast(t("toastDiscoveryListingFailed", { reason: listingError }), "error");
         else showToast(isEdit ? t("toastProviderUpdated") : t("toastProviderCreated"), "success");
         onSuccess();
         onClose();
@@ -233,7 +256,16 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
         } catch {
           data = null;
         }
-        showToast(extractApiError(data, t("toastSaveFailed")), "error");
+        if (isEdit && isRecord(data) && isRecord(data.error) && data.error.code === ERROR_CODE.RESOURCE_CHANGED) {
+          // The provider changed since the editor loaded it (e.g. auto-discovery added models): reload
+          // the list so reopening edits the current version instead of failing the same way again.
+          showToast(t("toastProviderChangedWhileEditing"), "error");
+          onSuccess();
+          onClose();
+          resetForm();
+        } else {
+          showToast(extractApiError(data, t("toastSaveFailed")), "error");
+        }
       }
     } catch {
       showToast(t("toastNetworkError"), "error");
@@ -246,8 +278,14 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
     setModels([...models, { _id: nextId(), upstreamName: "", alias: "" }]);
   };
 
+  // With auto-discovery on, a removed model would be listed and added again, so removing it also excludes it.
   const removeModelMapping = (index: number) => {
+    const removed = models[index];
     setModels(models.filter((_, i) => i !== index));
+    if (autoDiscoverModels && removed?.upstreamName && !excludedModels.includes(removed.upstreamName)) {
+      excludedModelIds.current = [...excludedModelIds.current, nextId()];
+      setExcludedModels([...excludedModels, removed.upstreamName]);
+    }
   };
 
   const updateModelMapping = (index: number, field: 'upstreamName' | 'alias', value: string) => {
@@ -304,7 +342,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
       const response = await fetch(API_ENDPOINTS.CUSTOM_PROVIDERS.FETCH_MODELS, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(apiKey ? { baseUrl, apiKey } : { baseUrl })
+        body: JSON.stringify({ baseUrl, ...(apiKey ? { apiKey } : {}), headers: headerEntriesToRecord(headers) })
       });
 
       if (response.ok) {
@@ -414,6 +452,8 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
             fetchedModels={fetchedModels}
             showFetchedModels={showFetchedModels}
             onFetchModels={fetchModelsHandler}
+            autoDiscover={autoDiscoverModels}
+            onAutoDiscoverChange={handleAutoDiscoverChange}
             onToggleFetchedModel={toggleFetchedModel}
             onToggleAllFetchedModels={toggleAllFetchedModels}
             onAddSelectedModels={addSelectedModels}
@@ -422,6 +462,7 @@ export function CustomProviderModal({ isOpen, onClose, provider, onSuccess }: Cu
           <ModelMappings
             models={models}
             saving={saving}
+            autoDiscover={autoDiscoverModels}
             error={errors.models}
             onAddModelMapping={addModelMapping}
             onRemoveModelMapping={removeModelMapping}

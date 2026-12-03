@@ -172,6 +172,7 @@ export interface BackupCustomProvider {
   proxyUrl: string | null;
   headers: unknown | null;
   isActive?: boolean;
+  autoDiscoverModels?: boolean;
   createdAt: string;
   updatedAt: string;
 }

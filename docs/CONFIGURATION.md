@@ -94,6 +94,10 @@ Dashboard-specific settings are managed through the Settings page in the UI:
 - Config Sync token management
 - Theme preferences
 
+### Custom Providers
+
+Excluded model patterns on custom providers now take effect: models whose upstream name or alias matches a pattern are left out of what the dashboard pushes to CLIProxyAPI and out of generated configs (CLIProxyAPI itself ignores `excluded-models` on OpenAI-compatible providers). The first resync after upgrading removes excluded models from routing for existing providers. If an enabled provider ends up with no models left, CLIProxyAPI keeps what it holds and a warning is logged until you fix the patterns. With auto-discovery on, newly listed models are added hourly and nothing is removed automatically; removing a model in the editor also adds it as an excluded pattern.
+
 ## Config Sync
 
 The dashboard can automatically sync your OpenCode configurations to your local machine using the companion plugin.

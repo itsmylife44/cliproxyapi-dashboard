@@ -23,6 +23,7 @@ export function toCustomProviderView(p: CustomProviderRecord, viewerUserId: stri
     excludedModels: p.excludedModels,
     isShared: p.isShared,
     isActive: p.isActive,
+    autoDiscoverModels: p.autoDiscoverModels,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     // Non-owners see shared providers as ungrouped: the group belongs to the owner.

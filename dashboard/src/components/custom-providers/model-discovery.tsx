@@ -15,6 +15,8 @@ interface ModelDiscoveryProps {
   fetchedModels: FetchedModel[];
   showFetchedModels: boolean;
   onFetchModels: () => void;
+  autoDiscover: boolean;
+  onAutoDiscoverChange: (enabled: boolean) => void;
   onToggleFetchedModel: (id: string) => void;
   onToggleAllFetchedModels: () => void;
   onAddSelectedModels: () => void;
@@ -27,6 +29,8 @@ export function ModelDiscovery({
   fetchedModels,
   showFetchedModels,
   onFetchModels,
+  autoDiscover,
+  onAutoDiscoverChange,
   onToggleFetchedModel,
   onToggleAllFetchedModels,
   onAddSelectedModels,
@@ -37,10 +41,21 @@ export function ModelDiscovery({
     <div>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-semibold text-[var(--text-primary)]">{t("discoveryLabel")}</span>
+        <div className="flex items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)]" title={t("discoveryAutoHint")}>
+            <input
+              type="checkbox"
+              checked={autoDiscover}
+              onChange={(e) => onAutoDiscoverChange(e.target.checked)}
+              disabled={saving}
+              className="h-3.5 w-3.5"
+            />
+            {t("discoveryAutoToggle")}
+          </label>
         <Button
           variant="secondary"
           onClick={onFetchModels}
-          disabled={!canFetchModels || fetchingModels || saving}
+          disabled={!canFetchModels || fetchingModels || saving || autoDiscover}
           className="px-3 py-1.5 text-xs"
         >
           {fetchingModels ? (
@@ -53,8 +68,9 @@ export function ModelDiscovery({
             </span>
           ) : t("discoveryFetchButton")}
         </Button>
+        </div>
       </div>
-      {showFetchedModels && fetchedModels.length > 0 && (
+      {!autoDiscover && showFetchedModels && fetchedModels.length > 0 && (
         <div className="bg-[var(--surface-muted)] border border-[var(--surface-border)] rounded-lg p-3 mb-3">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
@@ -93,7 +109,9 @@ export function ModelDiscovery({
           </Button>
         </div>
       )}
-      <p className="text-xs text-[var(--text-muted)] mb-2">{t("discoveryManualHint")}</p>
+      <p className="text-xs text-[var(--text-muted)] mb-2">
+        {autoDiscover ? t("discoveryAutoHint") : t("discoveryManualHint")}
+      </p>
     </div>
   );
 }

@@ -117,19 +117,19 @@ describe("validateProviderEndpointUrls", () => {
   it("rejects a base URL pointing at docker-proxy, even for admins", async () => {
     await expect(
       validateProviderEndpointUrls({ baseUrl: "http://docker-proxy:2375/containers/create" }, true)
-    ).resolves.toMatch(/^Base URL rejected/);
+    ).resolves.toMatchObject({ reason: "private_host", message: expect.stringMatching(/^Base URL rejected/) });
   });
 
   it("applies the same host policy to proxy URLs as to base URLs", async () => {
     await expect(
       validateProviderEndpointUrls({ baseUrl: "https://api.example.com/v1", proxyUrl: "http://172.18.0.5:2375" }, false)
-    ).resolves.toMatch(/^Proxy URL rejected/);
+    ).resolves.toMatchObject({ message: expect.stringMatching(/^Proxy URL rejected/) });
     await expect(
       validateProviderEndpointUrls({ baseUrl: "https://api.example.com/v1", proxyUrl: "socks5://docker-proxy:2375" }, true)
-    ).resolves.toMatch(/^Proxy URL rejected/);
+    ).resolves.toMatchObject({ message: expect.stringMatching(/^Proxy URL rejected/) });
     await expect(
       validateProviderEndpointUrls({ baseUrl: "https://api.example.com/v1", proxyUrl: "http://proxy.example.com:8080/?x" }, true)
-    ).resolves.toBe("Proxy URL rejected: URL must not contain a query string or fragment");
+    ).resolves.toEqual({ reason: "query_not_allowed", message: "Proxy URL rejected: URL must not contain a query string or fragment" });
   });
 
   it.each([
@@ -137,8 +137,18 @@ describe("validateProviderEndpointUrls", () => {
     "https://api.example.com/containers/create?name=x&",
     "https://api.example.com/v1#frag",
   ])("rejects base URL with query or fragment: %s", async (baseUrl) => {
-    await expect(validateProviderEndpointUrls({ baseUrl }, true)).resolves.toBe(
-      "Base URL rejected: URL must not contain a query string or fragment"
-    );
+    await expect(validateProviderEndpointUrls({ baseUrl }, true)).resolves.toEqual({
+      reason: "query_not_allowed",
+      message: "Base URL rejected: URL must not contain a query string or fragment",
+    });
+  });
+
+  it("reports a hostname the resolver never answers as dns_failed instead of hanging", async () => {
+    vi.useFakeTimers();
+    lookupMock.mockReturnValue(new Promise(() => {}));
+    const check = validateProviderEndpointUrls({ baseUrl: "https://silent.example.com/v1" }, false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(check).resolves.toMatchObject({ reason: "dns_failed" });
+    vi.useRealTimers();
   });
 });

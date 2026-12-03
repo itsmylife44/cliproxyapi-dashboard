@@ -55,16 +55,20 @@ const findFirstMock = vi.fn<(arg?: unknown) => unknown>();
 const findUniqueMock = vi.fn<(arg?: unknown) => unknown>();
 const createMock = vi.fn<(arg?: unknown) => unknown>();
 
-vi.mock("@/lib/db", () => ({
-  prisma: {
-    customProvider: {
-      findMany: (arg?: unknown) => findManyMock(arg),
-      findFirst: (arg?: unknown) => findFirstMock(arg),
-      findUnique: (arg?: unknown) => findUniqueMock(arg),
-      create: (arg?: unknown) => createMock(arg),
+vi.mock("@/lib/db", () => {
+  const customProvider = {
+    findMany: (arg?: unknown) => findManyMock(arg),
+    findFirst: (arg?: unknown) => findFirstMock(arg),
+    findUnique: (arg?: unknown) => findUniqueMock(arg),
+    create: (arg?: unknown) => createMock(arg),
+  };
+  return {
+    prisma: {
+      customProvider,
+      $transaction: async (run: (tx: unknown) => unknown) => run({ $executeRaw: vi.fn(), customProvider }),
     },
-  },
-}));
+  };
+});
 
 function buildRequest(body: unknown): NextRequest {
   return new NextRequest("http://localhost/api/custom-providers", {

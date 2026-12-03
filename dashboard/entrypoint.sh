@@ -302,6 +302,7 @@ async function migrate() {
     EXCEPTION WHEN duplicate_object THEN NULL; END $$;
     CREATE INDEX IF NOT EXISTS "custom_providers_groupId_idx" ON "custom_providers"("groupId");
     ALTER TABLE "custom_providers" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
+    ALTER TABLE "custom_providers" ADD COLUMN IF NOT EXISTS "autoDiscoverModels" BOOLEAN NOT NULL DEFAULT false;
 
     -- Custom provider models table (model mappings for custom providers)
     CREATE TABLE IF NOT EXISTS "custom_provider_models" (

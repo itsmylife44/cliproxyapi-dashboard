@@ -29,6 +29,10 @@ vi.mock("@/lib/auth/session", () => ({
 
 vi.mock("@/lib/auth/origin", () => ({ validateOrigin: vi.fn(() => null) }));
 
+vi.mock("@/lib/auth/rate-limit", () => ({
+  checkRateLimitWithPreset: vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
+}));
+
 vi.mock("@/lib/audit", () => ({
   AUDIT_ACTION: { CUSTOM_PROVIDER_UPDATED: "x", CUSTOM_PROVIDER_DELETED: "y" },
   extractIpAddress: vi.fn(() => "127.0.0.1"),
@@ -65,7 +69,10 @@ const findFirstMock = vi.fn<(arg?: unknown) => unknown>();
 const updateMock = vi.fn<(arg?: unknown) => unknown>();
 const deleteMock = vi.fn<(arg?: unknown) => unknown>();
 const txUpdate = vi.fn<(arg?: unknown) => unknown>();
+const txUpdateMany = vi.fn<(arg?: unknown) => Promise<{ count: number }>>();
 const txDeleteMany = vi.fn<(arg?: unknown) => unknown>();
+const countMock = vi.fn<(arg?: unknown) => Promise<number>>();
+const txExecuteRaw = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -74,17 +81,25 @@ vi.mock("@/lib/db", () => ({
       findFirst: (arg?: unknown) => findFirstMock(arg),
       update: (arg?: unknown) => updateMock(arg),
       delete: (arg?: unknown) => deleteMock(arg),
+      count: (arg?: unknown) => countMock(arg),
     },
     providerGroup: { findFirst: vi.fn() },
     $transaction: vi.fn(async (cb: unknown) => {
       const fn = cb as (tx: unknown) => Promise<unknown>;
       return fn({
+        $executeRaw: txExecuteRaw,
         customProviderModel: { deleteMany: txDeleteMany },
         customProviderExcludedModel: { deleteMany: txDeleteMany },
-        customProvider: { update: txUpdate },
+        customProvider: { update: txUpdate, updateMany: txUpdateMany, count: (arg?: unknown) => countMock(arg) },
       });
     }),
   },
+}));
+
+const listMock = vi.fn();
+vi.mock("@/lib/providers/model-discovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/providers/model-discovery")>()),
+  listProviderModels: (...args: unknown[]) => listMock(...args),
 }));
 
 const fetchMock = vi.fn();
@@ -112,9 +127,13 @@ const baseProvider = {
   apiKeyEncrypted: "enc",
   isShared: true,
   isActive: true,
+  autoDiscoverModels: false,
   models: [{ upstreamName: "glm-5", alias: "glm-5" }],
   excludedModels: [],
+  updatedAt: new Date("2026-12-03T00:00:00Z"),
 };
+
+const loadedAt = baseProvider.updatedAt.toISOString();
 
 describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
   beforeEach(() => {
@@ -122,11 +141,17 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
     adminMock.mockResolvedValue(false);
     findUniqueMock.mockResolvedValue(baseProvider);
     txUpdate.mockResolvedValue(baseProvider);
+    txUpdateMany.mockResolvedValue({ count: 1 });
+    countMock.mockResolvedValue(0);
+    vi.mocked(hasPrefixConflict).mockResolvedValue(false);
+    vi.mocked(validateProviderEndpointUrls).mockResolvedValue(null);
   });
 
-  async function callPatch(body: unknown) {
+  /** An edit as the editor sends it: against the row version it loaded. */
+  async function callPatch(body: Record<string, unknown>) {
     const { PATCH } = await import("./route");
-    return PATCH(buildPatch(body), {
+    const edit = "isActive" in body ? body : { updatedAt: loadedAt, ...body };
+    return PATCH(buildPatch(edit), {
       params: Promise.resolve({ id: "p1" }),
     });
   }
@@ -174,7 +199,7 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
       proxyUrl: "socks5://10.0.0.6:1080",
     });
     vi.mocked(validateProviderEndpointUrls).mockImplementation(async ({ baseUrl }) =>
-      baseUrl === "http://10.0.0.5:11434/v1" ? "Base URL rejected" : null
+      baseUrl === "http://10.0.0.5:11434/v1" ? { reason: "private_host", message: "Base URL rejected" } : null
     );
 
     const res = await callPatch({ name: "renamed" });
@@ -209,7 +234,7 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
   it("turns a provider off by itself and skips the edit checks a status change does not need", async () => {
     findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", prefix: null, baseUrl: "http://10.0.0.5/v1" });
     vi.mocked(hasPrefixConflict).mockResolvedValue(true);
-    vi.mocked(validateProviderEndpointUrls).mockResolvedValue("Base URL rejected");
+    vi.mocked(validateProviderEndpointUrls).mockResolvedValue({ reason: "private_host", message: "Base URL rejected" });
 
     const res = await callPatch({ isActive: false });
 
@@ -240,6 +265,140 @@ describe("PATCH /api/custom-providers/[id] (shared admin gate)", () => {
 
     expect(res.status).toBe(400);
     expect(updateMock).not.toHaveBeenCalled();
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects exclusions that would leave the provider with no models", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+
+    const res = await callPatch({ excludedModels: ["glm-*"] });
+
+    expect(res.status).toBe(400);
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("turning discovery on adds the upstream's new models minus exclusions on name or alias", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    listMock.mockResolvedValue({ ok: true, modelIds: ["glm-5", "glm-6", "embed-1"] });
+
+    const res = await callPatch({ autoDiscoverModels: true, excludedModels: ["embed-*"] });
+
+    expect(res.status).toBe(200);
+    const data = (txUpdate.mock.calls[0]?.[0] as { data: { autoDiscoverModels: boolean; models: { create: unknown } } }).data;
+    expect(data.autoDiscoverModels).toBe(true);
+    expect(data.models.create).toEqual([
+      { upstreamName: "glm-5", alias: "glm-5" },
+      { upstreamName: "glm-6", alias: "glm-6" },
+    ]);
+  });
+
+  it("a failed listing on an otherwise valid edit saves, keeps the mappings and reports the listing error", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    listMock.mockResolvedValue({ ok: false, reason: "timeout", message: "Request timed out" });
+
+    const res = await callPatch({ autoDiscoverModels: true, excludedModels: [] });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ syncStatus: "ok", listingError: "Request timed out" });
+    const updateArg = (txUpdate.mock.calls[0]?.[0] ?? {}) as { data?: { models?: unknown } };
+    expect(updateArg.data?.models).toBeUndefined();
+  });
+
+  it("does not list the upstream when discovery is already on and every input echoes back unchanged", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", autoDiscoverModels: true });
+
+    const res = await callPatch({ autoDiscoverModels: true, baseUrl: baseProvider.baseUrl, excludedModels: [], headers: {} });
+
+    expect(res.status).toBe(200);
+    expect(listMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an edit made against an older version of the row, so models added meanwhile are not dropped", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", updatedAt: new Date("2026-12-03T01:00:00Z") });
+
+    const res = await callPatch({ models: [{ upstreamName: "glm-5", alias: "glm-5" }] });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("RESOURCE_CHANGED");
+    expect(txUpdateMany).not.toHaveBeenCalled();
+    expect(txDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing when the row changed between the read and the write", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    listMock.mockResolvedValue({ ok: true, modelIds: ["glm-5", "glm-6"] });
+    txUpdateMany.mockResolvedValue({ count: 0 });
+
+    const res = await callPatch({ autoDiscoverModels: true, excludedModels: [] });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("RESOURCE_CHANGED");
+    expect(txUpdateMany).toHaveBeenCalledWith({ where: { id: "p1", updatedAt: baseProvider.updatedAt }, data: { updatedAt: expect.any(Date) } });
+    expect(txUpdate).not.toHaveBeenCalled();
+    expect(txDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("counts turning discovery on against the owner's cap before listing anything", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    countMock.mockResolvedValue(20);
+
+    const res = await callPatch({ autoDiscoverModels: true });
+
+    expect(res.status).toBe(400);
+    expect(countMock).toHaveBeenCalledWith({ where: { userId: "user-1", autoDiscoverModels: true } });
+    expect(listMock).not.toHaveBeenCalled();
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("re-checks the cap under the owner's lock inside the write, where parallel requests serialize", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    listMock.mockResolvedValue({ ok: true, modelIds: ["glm-5"] });
+    // A parallel request took the last slot after this one's pre-check passed.
+    countMock.mockResolvedValueOnce(19).mockResolvedValueOnce(20);
+
+    const res = await callPatch({ autoDiscoverModels: true });
+
+    expect(res.status).toBe(400);
+    expect(txExecuteRaw).toHaveBeenCalledTimes(1);
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("does not rate-limit status changes", async () => {
+    const { checkRateLimitWithPreset } = await import("@/lib/auth/rate-limit");
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+
+    await callPatch({ isActive: false });
+
+    expect(checkRateLimitWithPreset).not.toHaveBeenCalled();
+  });
+
+  it("accepts an edit without updatedAt from an API caller, checked against the row it read", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+    const { PATCH } = await import("./route");
+
+    const res = await PATCH(buildPatch({ name: "renamed" }), { params: Promise.resolve({ id: "p1" }) });
+
+    expect(res.status).toBe(200);
+    expect(txUpdateMany).toHaveBeenCalledWith({ where: { id: "p1", updatedAt: baseProvider.updatedAt }, data: { updatedAt: expect.any(Date) } });
+  });
+
+  it("accepts an empty mapping list while discovery is on and stored models remain served", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1", autoDiscoverModels: true });
+    listMock.mockResolvedValue({ ok: true, modelIds: ["glm-6"] });
+
+    const res = await callPatch({ models: [], excludedModels: ["glm-5"] });
+
+    expect(res.status).toBe(200);
+    const data = (txUpdate.mock.calls[0]?.[0] as { data: { models: { create: unknown } } }).data;
+    expect(data.models.create).toEqual([{ upstreamName: "glm-6", alias: "glm-6" }]);
+  });
+
+  it("rejects an empty mapping list when discovery is off", async () => {
+    findUniqueMock.mockResolvedValue({ ...baseProvider, userId: "user-1" });
+
+    const res = await callPatch({ models: [] });
+
+    expect(res.status).toBe(400);
     expect(txUpdate).not.toHaveBeenCalled();
   });
 });

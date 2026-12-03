@@ -309,8 +309,38 @@ export const HttpUrlSchema = z
 
 export const FetchModelsSchema = z.object({
   baseUrl: HttpUrlSchema,
-  apiKey: z.string().optional()
+  apiKey: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
 });
+
+/** Bounds on provider model lists, whether typed by a user or listed by their upstream. */
+export const PROVIDER_MODEL_LIMITS = {
+  idMaxLength: 200,
+  maxModels: 1000,
+  maxExcludedPatterns: 500,
+  /** Largest upstream /models response read during discovery. */
+  maxListingBytes: 5 * 1024 * 1024,
+} as const;
+
+/**
+ * Bounds on the hourly discovery pass itself. The pass lists one upstream per opted-in provider,
+ * so how many providers a user may opt in is what bounds the work (and the outbound traffic) a
+ * single account can cause; admins are exempt.
+ */
+export const AUTO_DISCOVERY_LIMITS = {
+  /** Non-admin users may have at most this many providers with auto-discovery on. */
+  maxProvidersPerUser: 20,
+} as const;
+
+const ProviderModelIdSchema = z.string().min(1).max(PROVIDER_MODEL_LIMITS.idMaxLength);
+
+export const ProviderModelMappingsSchema = z
+  .array(z.object({ upstreamName: ProviderModelIdSchema, alias: ProviderModelIdSchema }))
+  .max(PROVIDER_MODEL_LIMITS.maxModels);
+
+export const ExcludedModelPatternsSchema = z
+  .array(ProviderModelIdSchema)
+  .max(PROVIDER_MODEL_LIMITS.maxExcludedPatterns);
 
 export const CreateCustomProviderSchema = z.object({
   name: z.string().min(1).max(100),
@@ -320,12 +350,13 @@ export const CreateCustomProviderSchema = z.object({
   prefix: z.string().optional(),
   proxyUrl: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
-  models: z.array(z.object({
-    upstreamName: z.string().min(1),
-    alias: z.string().min(1)
-  })).min(1, "At least one model mapping is required"),
-  excludedModels: z.array(z.string()).optional(),
-  isShared: z.boolean().optional()
+  models: ProviderModelMappingsSchema.default([]),
+  excludedModels: ExcludedModelPatternsSchema.optional(),
+  isShared: z.boolean().optional(),
+  autoDiscoverModels: z.boolean().optional()
+}).refine((data) => data.autoDiscoverModels === true || data.models.length > 0, {
+  message: "At least one model mapping is required",
+  path: ["models"],
 });
 
 // ============================================================================

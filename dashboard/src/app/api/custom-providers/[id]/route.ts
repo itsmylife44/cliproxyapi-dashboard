@@ -40,17 +40,18 @@ type StatusChangeOutcome =
  * Turns a provider on or off in the database and CLIProxyAPI as one step. The row is read under the list
  * lock, which every writer of the row's CLIProxyAPI entry (including DELETE) holds, so nothing changes it
  * between the write and the check. A change CLIProxyAPI did not keep is reverted. One whose outcome could
- * not be read back keeps the new value: it was sent, and the next push of the row makes it hold.
+ * not be read back keeps the new value; asking for the same status again pushes again, so it can be retried.
  */
 function applyStatusChange(id: string, to: boolean): Promise<StatusChangeOutcome> {
   return withProviderListLock(async () => {
     const row = await prisma.customProvider.findUnique({ where: { id }, select: { isActive: true, providerId: true } });
     if (!row) return { outcome: "missing" };
-    if (row.isActive === to) return { outcome: "ok", from: row.isActive };
 
-    await prisma.customProvider.update({ where: { id }, data: { isActive: to } });
+    if (row.isActive !== to) await prisma.customProvider.update({ where: { id }, data: { isActive: to } });
     const [push] = await pushStoredProviders({ id });
     if (push?.status === "ok" || push?.status === "unverified") return { outcome: push.status, from: row.isActive, reason: push.reason };
+    // An inactive row is only ever `skipped` when its entry was evicted, and an evicted provider is off.
+    if (!to && push?.status === "skipped") return { outcome: "ok", from: row.isActive };
 
     await prisma.customProvider.update({ where: { id }, data: { isActive: row.isActive } });
     logger.warn({ providerId: row.providerId, reason: push?.reason }, "CLIProxyAPI did not apply provider status change");

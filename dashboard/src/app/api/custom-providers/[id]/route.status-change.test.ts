@@ -95,4 +95,36 @@ describe("PATCH /api/custom-providers/[id] status change", () => {
     expect(row.isActive).toBe(true);
     expect(list()).toEqual([expect.objectContaining({ name: "zai", disabled: false })]);
   });
+
+  it("disables an active provider whose URL the owner may no longer use", async () => {
+    row.isActive = true;
+    row.baseUrl = "http://docker-proxy:2375/v1";
+    const list = fakeProxy([{ name: "zai", "base-url": "http://docker-proxy:2375/v1", disabled: false, "api-key-entries": [] }]);
+
+    const res = await setActive(false);
+
+    expect(res.status).toBe(200);
+    expect(row.isActive).toBe(false);
+    expect(list()).toEqual([]);
+  });
+
+  it("pushes again when asked to disable a provider CLIProxyAPI still has enabled", async () => {
+    const list = fakeProxy([{ name: "zai", "base-url": "https://api.z.ai/v1", disabled: false, "api-key-entries": [{ "api-key": "key" }] }]);
+
+    const res = await setActive(false);
+
+    expect(res.status).toBe(200);
+    expect(row.isActive).toBe(false);
+    expect(list()).toEqual([expect.objectContaining({ name: "zai", disabled: true })]);
+  });
+
+  it("reverts enabling an unsafe provider even when the eviction could not be read back", async () => {
+    row.baseUrl = "http://docker-proxy:2375/v1";
+    fakeProxy([{ name: "zai", "base-url": "http://docker-proxy:2375/v1", disabled: true, "api-key-entries": [] }], 2);
+
+    const res = await setActive(true);
+
+    expect(res.status).toBe(502);
+    expect(row.isActive).toBe(false);
+  });
 });

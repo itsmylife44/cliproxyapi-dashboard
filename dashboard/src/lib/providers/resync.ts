@@ -143,9 +143,11 @@ export function pushStoredProviders(
     return planned.map(({ provider, plan }): ResyncResult => {
       const base = { providerId: provider.providerId, name: provider.name };
       if (plan.action === "leave") return { ...base, status: plan.status, reason: plan.reason };
+      // An active row that had to be evicted cannot serve, whether or not the removal was confirmed.
+      if (plan.action === "remove" && provider.isActive) return { ...base, status: plan.status, reason: plan.reason };
       if (sync.syncStatus !== "ok") return { ...base, status: sync.syncStatus, reason: sync.syncMessage };
-      // Evicted: an active row cannot serve; an inactive one is off, which is all it needs, but was not written.
-      if (plan.action === "remove") return { ...base, status: provider.isActive ? plan.status : "skipped", reason: plan.reason };
+      // An evicted inactive row is off, which is all it needs, but was not written.
+      if (plan.action === "remove") return { ...base, status: "skipped", reason: plan.reason };
       // Not in CLIProxyAPI and no key to add it with: a disabled row is already off, an active one cannot serve.
       if (!plan.key.ok && sync.absent.includes(provider.providerId) && provider.isActive) {
         return { ...base, status: plan.key.status, reason: plan.key.reason };

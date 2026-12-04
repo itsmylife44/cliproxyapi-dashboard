@@ -68,7 +68,10 @@ cd cliproxyapi-dashboard
 - **API 密钥管理** — 创建、撤销和跟踪 API 密钥，并按用户记录归属。
 - **用户管理** — 管理员可创建、编辑、删除用户，以及授予管理员权限。
 - **实时监控** — 实时日志流、容器健康状态和服务管理。
-- **配额跟踪** — 查看各提供商的限额和用量，包括 Claude、Codex（含各模型及代码审查限额）、Kimi、GitHub Copilot，以及 Antigravity 和 Gemini 的各模型配额。
+- **配额跟踪、自动预启动与自动重置** — 查看各提供商的限额和用量，包括 Claude、Codex（含各模型及代码审查限额）、Kimi、GitHub Copilot，以及 Antigravity 和 Gemini 的各模型配额。
+  - 对于多个模型共享的配额窗口，仪表盘根据各模型的实际用量组合估算整个窗口的价值，同时估算各模型的 API 调用费用。配额历史图会标出重置和预启动事件。
+  - **自动预启动**会在配额窗口重置后自动启动闲置窗口，让下一轮配额恢复的倒计时立即开始。
+  - **自动重置**支持按账号设置短期和长期窗口的剩余配额百分比和距重置的时间。满足条件时，仪表盘会自动使用 Claude 或 Codex 账号积存的重置额度。手动重置时可查看操作建议、剩余重置次数和到期时间。
 - **Telegram 配额告警** — OAuth 配额低于阈值时自动发送通知，可配置监控提供商、检查间隔和通知冷却时间。
 - **用量分析** — 请求次数、提供商用量分布、模型统计、错误率，以及按模型和提供商估算的费用。
 - **Oh-My-Open-Agent 版本切换** — 在 [oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)（11 个智能体 + 9 个任务类别）与 [oh-my-opencode-slim](https://github.com/alvinunreal/oh-my-opencode-slim)（7 个智能体、更低的 Token 用量、回退链）之间切换，并为各智能体配置模型和技能。
@@ -149,7 +152,7 @@ bunx oh-my-opencode-slim@latest install --no-tui     # Slim 版
 
 <p align="center">
   <img src="docs/screenshots/zh-CN/quota.png" alt="简体中文配额管理" width="700">
-  <br><em>配额管理：跟踪限额，并通过 Telegram 接收告警</em>
+  <br><em>配额管理：查看限额和配额历史，管理自动预启动、自动重置规则和告警</em>
 </p>
 
 <p align="center">

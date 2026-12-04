@@ -911,7 +911,7 @@
     "autoResetTimeLeftLabel": "距重置剩余 ≥",
     "autoResetAnyHint": "0 = 不限",
     "autoResetRuleHint": "当所有生效窗口同时满足条件时自动使用一次重置额度（10 分钟冷却）。",
-    "autoResetLastStatus": "上次尝试：{status}"
+    "autoResetLastStatus": "上次尝试：{status, select, pending {重置中} reset {配额已重置} not_limited {当前未触及限额} unsupported {该提供商不支持重置} check_failed {检查重置额度失败} unavailable {暂无可用的重置机会} no_organization {无法确定账号所属组织} unknown {结果未知} other {{status}}}"
   },
   "usage": {
     "pageTitle": "用量",

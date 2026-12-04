@@ -29,6 +29,19 @@
 - Preserve API key restrictions when exporting and restoring backups.
 - Honor the selected model list in generated Oh My Pi and Claude Code configurations.
 
+## [0.1.95](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.94...dashboard-v0.1.95) (2026-12-04)
+
+
+### Features
+
+* **providers:** hourly model auto-discovery and enforced exclusions ([#380](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/380)) ([5193f13](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/5193f1361001e3aadeb2f373c5103d2eadc91e83))
+* **providers:** turn custom providers off and on with CLIProxyAPI's disabled flag ([#379](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/379)) ([369983a](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/369983a86c39fac2d43b1f16c8edbd817885df09))
+
+
+### Bug Fixes
+
+* **i18n:** localize automatic quota reset outcomes ([#382](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/382)) ([89280f4](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/89280f4ebe55738a2a38e69581d63fea0b740d2b))
+
 ## [0.1.94](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.93...dashboard-v0.1.94) (2026-12-03)
 
 

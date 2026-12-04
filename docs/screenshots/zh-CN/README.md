@@ -1,13 +1,12 @@
 # Simplified Chinese UI screenshots
 
-Captured on 2026-10-18 from the actual Dashboard application, built locally at commit `ad540c5815732e7ceb3884f0a50690362de1d7ac` (the merged Simplified Chinese refresh in PR #337).
+The four images follow the English README screenshots from Dashboard v0.1.94 (commit `58c329fb5198e99415d4db6b25223230badf7c1d`). They were captured in Chromium with the application's `zh-CN` locale, using a 1280 × 900 CSS-pixel viewport and a 1706-pixel output width. The quota page uses its natural full-page height.
 
-- Locale: `zh-CN`; theme: light; viewport: 1706 × 1033 CSS pixels, scale 1. Full-page captures retain each page's natural height.
-- Routes: `/dashboard/setup`, `/dashboard/providers`, `/dashboard/quota`, `/dashboard/settings`.
-- The application used a local Next.js development server with `SKIP_AUTH=1`. No application components or translations were changed for the screenshots.
-- A local read-only fixture proxy supplies the same offline, unconfigured scenario shown in the English reference images: the `dev` administrator, offline proxy status, no provider keys/OAuth accounts/custom providers/quota data, and a setup wizard at 0/3. The settings page shows `development`, dashboard version `dev`, an unknown upstream version and failed update checks. No real provider or production server was contacted.
-- The English reference images show an older UI revision. These Chinese captures retain the current application's actual fields, provider list and layout rather than altering them to reproduce old pixels; the offline/unconfigured scenario is aligned.
-- Browser translation-extension controls were excluded from the capture. Application text was not translated by a browser extension or edited into the images.
-- Product names and technical identifiers are preserved. Some hardcoded or upstream-supplied text remains English because it bypasses the locale catalog.
+| Image | Theme | Capture state |
+| --- | --- | --- |
+| setup-wizard.png | Dark | Setup at 0/3 with the first step expanded |
+| providers-light.png | Light | OAuth tab with three active team accounts, two Codex and one Claude |
+| quota.png | Dark | Three accounts, first Codex account expanded, auto-prime and auto-reset enabled, rule editor open, 24-hour history and Telegram alerts visible |
+| settings.png | Dark | The settings route displays the dashboard error component, matching the error state in the English image |
 
-These images document the Chinese UI appearance, not end-to-end verification of OAuth, billing, updates, or production connectivity. The English README's original screenshots and the shared architecture/project-structure diagrams are unchanged.
+The local preview used synthetic account, quota and alert data. The quota screenshot includes the accompanying Simplified Chinese reset-status translation. The settings error state was selected for the capture. Chart ticks, provider labels and time units follow the application's own formatting.

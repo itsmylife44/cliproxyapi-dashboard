@@ -906,7 +906,7 @@
     "autoResetTimeLeftLabel": "Restzeit bis Reset ≥",
     "autoResetAnyHint": "0 = beliebig",
     "autoResetRuleHint": "Löst einen Reset-Credit ein, wenn alle aktiven Fenster die Bedingungen erfüllen (10 Min. Abklingzeit).",
-    "autoResetLastStatus": "Letzter Versuch: {status}"
+    "autoResetLastStatus": "Letzter Versuch: {status, select, pending {Wird ausgeführt} reset {Kontingent zurückgesetzt} not_limited {Kein Limit erreicht} unsupported {Anbieter unterstützt keine Zurücksetzung} check_failed {Verfügbare Zurücksetzungen konnten nicht geprüft werden} unavailable {Keine Zurücksetzung verfügbar} no_organization {Organisation konnte nicht ermittelt werden} unknown {Unbekanntes Ergebnis} other {{status}}}"
   },
   "usage": {
     "pageTitle": "Nutzung",

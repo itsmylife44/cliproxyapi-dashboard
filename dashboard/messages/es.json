@@ -906,7 +906,7 @@
     "autoResetTimeLeftLabel": "Tiempo hasta reinicio ≥",
     "autoResetAnyHint": "0 = cualquiera",
     "autoResetRuleHint": "Canjea un crédito de reinicio cuando todas las ventanas activas cumplen las condiciones (10 min de espera).",
-    "autoResetLastStatus": "Último intento: {status}"
+    "autoResetLastStatus": "Último intento: {status, select, pending {En curso} reset {Cuota restablecida} not_limited {No se ha alcanzado el límite} unsupported {El proveedor no admite restablecimientos} check_failed {No se pudieron comprobar los créditos de restablecimiento} unavailable {No hay restablecimientos disponibles} no_organization {No se pudo identificar la organización} unknown {Resultado desconocido} other {{status}}}"
   },
   "usage": {
     "pageTitle": "Uso",

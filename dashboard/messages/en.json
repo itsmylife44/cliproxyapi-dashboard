@@ -891,7 +891,7 @@
     "autoResetTimeLeftLabel": "Reset time left ≥",
     "autoResetAnyHint": "0 = any",
     "autoResetRuleHint": "Redeems a banked reset credit when every active window meets all conditions (10m cooldown).",
-    "autoResetLastStatus": "Last attempt: {status}",
+    "autoResetLastStatus": "Last attempt: {status, select, pending {In progress} reset {Quota reset} not_limited {No limit reached} unsupported {Provider does not support resets} check_failed {Could not check reset credits} unavailable {No reset available} no_organization {Could not identify the organization} unknown {Unknown result} other {{status}}}",
     "autoResetCreditsCount": "{count} credits",
     "autoResetNowButton": "Reset now",
     "autoResetSaveFailed": "Failed to save auto-reset setting",

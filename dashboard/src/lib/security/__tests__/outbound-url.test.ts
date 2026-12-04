@@ -151,4 +151,11 @@ describe("validateProviderEndpointUrls", () => {
     await expect(check).resolves.toMatchObject({ reason: "dns_failed" });
     vi.useRealTimers();
   });
+
+  it("reports a private proxy URL ahead of a base URL that did not resolve", async () => {
+    lookupMock.mockRejectedValue(new Error("ENOTFOUND"));
+    await expect(
+      validateProviderEndpointUrls({ baseUrl: "http://internal.corp:8080/v1", proxyUrl: "socks5://10.0.0.5:1080" }, false)
+    ).resolves.toMatchObject({ reason: "private_host", message: expect.stringContaining("Proxy URL") });
+  });
 });

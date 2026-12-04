@@ -246,11 +246,19 @@ describe("pushStoredProviders", () => {
     expect(proxy.puts).toEqual([]);
   });
 
-  it("leaves a provider whose host did not resolve as CLIProxyAPI holds it instead of evicting it", async () => {
+  it("evicts an active provider whose host did not resolve, as for any URL the guard could not clear", async () => {
     const proxy = fakeProxy([held("flaky")]);
     findManyMock.mockResolvedValue([provider("flaky", { baseUrl: "https://unresolvable.example.com/v1" })]);
 
-    expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "failed", reason: "dns_failed" });
+    expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "skipped", reason: "dns_failed" });
+    expect(proxy.list()).toEqual([]);
+  });
+
+  it("leaves a provider whose host did not resolve as CLIProxyAPI holds it on the scheduled pass", async () => {
+    const proxy = fakeProxy([held("flaky")]);
+    findManyMock.mockResolvedValue([provider("flaky", { baseUrl: "https://unresolvable.example.com/v1" })]);
+
+    expect((await pushStoredProviders({}, new Map(), { keepUnresolved: true }))[0]).toMatchObject({ status: "failed", reason: "dns_failed" });
     expect(proxy.list()).toEqual([held("flaky")]);
   });
 

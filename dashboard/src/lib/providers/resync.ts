@@ -49,11 +49,15 @@ type ProviderPlan =
   | { action: "remove"; status: ResyncResult["status"]; reason: string }
   | { action: "leave"; status: "skipped" | "failed"; reason: string };
 
-/** What CLIProxyAPI should hold for one stored provider under its owner's current role. */
+/**
+ * What CLIProxyAPI should hold for one stored provider under its owner's current role.
+ * `keepUnresolved` is for the scheduled pass only: there a failed lookup leaves an active entry as held.
+ */
 async function planProvider(
   provider: StoredProvider,
   prefixIsolation: () => Promise<boolean>,
-  knownApiKey: string | undefined
+  knownApiKey: string | undefined,
+  keepUnresolved: boolean
 ): Promise<ProviderPlan> {
   // Rows stored before URL validation existed (or before the owner lost admin)
   // must not reach CLIProxyAPI: validate against the owner's current role.
@@ -62,19 +66,22 @@ async function planProvider(
     { baseUrl: provider.baseUrl, proxyUrl: provider.proxyUrl },
     ownerIsAdmin
   );
-  // A failed lookup says nothing about where the host points. An active entry keeps what it holds instead
-  // of every pass evicting a working provider on a resolver hiccup; an inactive one is pushed disabled,
-  // which sends nothing upstream, keeps its key, and lets a provider be turned off while its host is down.
-  if (urlError?.reason === "dns_failed" && provider.isActive) {
+  const unresolved = urlError?.reason === "dns_failed";
+  // A failed lookup says nothing about where the host points, so an active entry is evicted like any other
+  // URL the guard could not clear. Only the scheduled pass keeps what CLIProxyAPI holds, so a resolver
+  // hiccup does not take a working provider away every hour; startup and manual resync still decide.
+  if (unresolved && provider.isActive && keepUnresolved) {
     logger.warn({ providerId: provider.providerId, baseUrl: provider.baseUrl }, "Custom provider host did not resolve");
     return { action: "leave", status: "failed", reason: "dns_failed" };
   }
-  if (urlError && urlError.reason !== "dns_failed") {
+  // An inactive one that merely did not resolve is pushed disabled instead: that sends nothing upstream,
+  // keeps its key, and lets a provider be turned off while its host is down.
+  if (urlError && (!unresolved || provider.isActive)) {
     logger.warn(
       { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError.message },
       "Evicting custom provider with unsafe URL"
     );
-    return { action: "remove", status: "skipped", reason: "unsafe_url" };
+    return { action: "remove", status: "skipped", reason: unresolved ? "dns_failed" : "unsafe_url" };
   }
 
   // Non-admin providers are always namespaced under their providerId, and are
@@ -132,11 +139,13 @@ export function pushedModels(provider: {
  * are read while holding the list lock, so a push always carries the latest stored state and a concurrent
  * push cannot put back an older one. A row whose key the dashboard cannot recover keeps the key its
  * CLIProxyAPI entry holds. One provider failing its checks does not hold back the others.
- * `knownApiKeys` (by providerId) carries keys a request just supplied.
+ * `knownApiKeys` (by providerId) carries keys a request just supplied. `keepUnresolved` leaves an active
+ * provider whose host did not resolve as CLIProxyAPI holds it; without it such a provider is evicted.
  */
 export function pushStoredProviders(
   where: Prisma.CustomProviderWhereInput,
-  knownApiKeys: ReadonlyMap<string, string> = new Map()
+  knownApiKeys: ReadonlyMap<string, string> = new Map(),
+  { keepUnresolved = false }: { keepUnresolved?: boolean } = {}
 ): Promise<ResyncResult[]> {
   return withProviderListLock(async () => {
     const providers = await prisma.customProvider.findMany({
@@ -153,7 +162,7 @@ export function pushStoredProviders(
     const planned: Array<{ provider: StoredProvider; plan: ProviderPlan }> = [];
     for (const provider of providers) {
       try {
-        planned.push({ provider, plan: await planProvider(provider, ensurePrefixIsolation, knownApiKeys.get(provider.providerId)) });
+        planned.push({ provider, plan: await planProvider(provider, ensurePrefixIsolation, knownApiKeys.get(provider.providerId), keepUnresolved) });
       } catch (err) {
         logger.error({ err, providerId: provider.providerId }, "Custom provider check threw");
         planned.push({ provider, plan: { action: "leave", status: "failed", reason: "check_threw" } });

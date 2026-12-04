@@ -89,7 +89,7 @@ describe("runModelAutoDiscovery", () => {
     await (await loadPass())();
 
     expect(added()).toEqual({ "row-first": [{ upstreamName: "new-model", alias: "new-model" }] });
-    expect(pushMock).toHaveBeenCalledWith({ autoDiscoverModels: true, isActive: true });
+    expect(pushMock).toHaveBeenCalledWith({ autoDiscoverModels: true, isActive: true }, new Map(), { keepUnresolved: true });
   });
 
   it("keeps mappings when the upstream listing fails but still pushes, retrying an earlier failed push", async () => {

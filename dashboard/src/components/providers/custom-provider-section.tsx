@@ -334,6 +334,8 @@ export function CustomProviderSection({ showToast, onProviderCountChange }: Cust
       }
       const syncProblem = extractSyncProblem(await res.json().catch(() => null), t("providerSyncUnconfirmed"));
       if (syncProblem) showToast(t("toastProviderNotSynced", { reason: syncProblem }), "error");
+      // Reordering rewrites every row, so the loaded rows are stale: an edit would be refused as a concurrent change.
+      void loadProviderData();
     } catch {
       showToast(t("toastNetworkError"), "error");
       void loadProviderData();

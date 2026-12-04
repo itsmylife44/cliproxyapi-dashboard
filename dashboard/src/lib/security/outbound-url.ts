@@ -180,7 +180,9 @@ export interface EndpointUrlRejection {
 /**
  * Validate the URLs of a custom provider before it is stored and synced to
  * CLIProxyAPI. Base and proxy URLs share one host policy; only the scheme list
- * differs. Returns the first rejection with a user-facing message, or null when all are safe.
+ * differs. Returns a rejection with a user-facing message, or null when all are safe.
+ * A URL that is definitely not allowed is reported ahead of one that merely did not
+ * resolve, so `dns_failed` means no URL was found to be unsafe.
  */
 export async function validateProviderEndpointUrls(
   input: { baseUrl?: string | null; proxyUrl?: string | null },
@@ -190,12 +192,16 @@ export async function validateProviderEndpointUrls(
     { label: "Base URL", value: input.baseUrl?.trim(), allowedSchemes: PROVIDER_BASE_URL_SCHEMES },
     { label: "Proxy URL", value: input.proxyUrl?.trim(), allowedSchemes: PROVIDER_PROXY_URL_SCHEMES },
   ];
+  let unresolved: EndpointUrlRejection | null = null;
   for (const { label, value, allowedSchemes } of endpoints) {
     if (!value) continue;
     const check = await checkOutboundUrl(value, { allowPrivate, allowedSchemes });
-    if (!check.ok) return { reason: check.reason, message: `${label} rejected: ${describeOutboundUrlRejection(check.reason)}` };
+    if (check.ok) continue;
+    const rejection = { reason: check.reason, message: `${label} rejected: ${describeOutboundUrlRejection(check.reason)}` };
+    if (check.reason !== "dns_failed") return rejection;
+    unresolved ??= rejection;
   }
-  return null;
+  return unresolved;
 }
 
 export function getFetchNetworkErrorMessage(fetchError: Error, hostname: string): string {

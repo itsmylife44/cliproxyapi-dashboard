@@ -140,7 +140,7 @@ export async function runModelAutoDiscovery(): Promise<void> {
   if (next < providers.length) {
     logger.warn({ deferred: providers.slice(next).map((p) => p.providerId) }, "Model auto-discovery: providers deferred to the next pass by the time budget");
   }
-  for (const result of await pushStoredProviders(where)) {
+  for (const result of await pushStoredProviders(where, new Map(), { keepUnresolved: true })) {
     if (result.status !== "ok") logger.warn(result, "Model auto-discovery: provider not synced");
   }
 }

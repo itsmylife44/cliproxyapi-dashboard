@@ -11,6 +11,7 @@ import type { ConfigData, OAuthAccount } from "@/lib/config-generators/shared";
 import { proxyModelsCache, CACHE_TTL, CACHE_KEYS } from "@/lib/cache";
 import { fetchWithRetry } from "@/lib/fetch-utils";
 import { isRecord, stableStringify } from "@/lib/utils";
+import { servedModels } from "@/lib/providers/excluded-models";
 import { resolvePluginList } from "@/lib/config-generators/upstream/plugins";
 
 async function fetchProxyModelsCached(proxyUrl: string, apiKey: string): Promise<ProxyModel[]> {
@@ -108,38 +109,6 @@ function extractOAuthAccounts(data: unknown): OAuthAccount[] {
      }));
 }
 
-interface CustomProviderEntry {
-  name: string;
-  prefix?: string;
-  "base-url": string;
-  "api-key-entries": Array<{
-    "api-key": string;
-    "proxy-url"?: string;
-  }>;
-  models: Array<{
-    name: string;
-    alias: string;
-  }>;
-  "excluded-models"?: string[];
-  headers?: Record<string, unknown>;
-}
-
-function extractCustomProviders(data: unknown): CustomProviderEntry[] {
-  if (typeof data !== "object" || data === null) return [];
-  const record = data as Record<string, unknown>;
-  const providers = record["openai-compatibility"];
-  if (!Array.isArray(providers)) return [];
-  return providers.filter(
-    (entry): entry is CustomProviderEntry =>
-      typeof entry === "object" &&
-      entry !== null &&
-      "name" in entry &&
-      "base-url" in entry &&
-      "api-key-entries" in entry &&
-      "models" in entry
-  );
-}
-
 interface ConfigBundle {
   version: string;
   opencode: Record<string, unknown>;
@@ -169,7 +138,6 @@ export async function generateConfigBundle(userId: string, syncApiKey?: string |
 
   // Extract data from management API responses
   const oauthAccounts = extractOAuthAccounts(authFilesData);
-  const customProviders = extractCustomProviders(managementConfig);
 
   // 6. Parse frozen config if subscription exists
   const frozenExcludedModels = subscription?.frozenConfig 
@@ -239,14 +207,6 @@ export async function generateConfigBundle(userId: string, syncApiKey?: string |
   }
 
    const excludedModels = new Set(effectiveExcludedModels);
-   
-   for (const provider of customProviders) {
-     if (Array.isArray(provider["excluded-models"])) {
-       for (const pattern of provider["excluded-models"]) {
-         excludedModels.add(pattern);
-       }
-     }
-   }
 
     let resolvedSyncApiKey: string | null = null;
     if (syncApiKey) {
@@ -285,7 +245,7 @@ export async function generateConfigBundle(userId: string, syncApiKey?: string |
           { isShared: true }
         ]
       },
-      include: { models: true },
+      include: { models: true, excludedModels: true },
       orderBy: { sortOrder: "asc" },
     }),
    ]);
@@ -296,7 +256,7 @@ export async function generateConfigBundle(userId: string, syncApiKey?: string |
      ...nativeModels,
    };
    for (const cp of dbCustomProviders) {
-     for (const m of cp.models) {
+     for (const m of servedModels(cp.models, cp.excludedModels.map((e) => e.pattern))) {
        if (!(m.alias in allModels)) {
          const def = inferModelDefinition(m.upstreamName, cp.providerId, modelsDevLimits);
          allModels[m.alias] = { ...def, name: `${m.alias} (via ${cp.name})` };

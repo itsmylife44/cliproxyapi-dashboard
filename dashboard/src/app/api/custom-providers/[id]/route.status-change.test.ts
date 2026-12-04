@@ -15,7 +15,7 @@ vi.mock("@/lib/audit", () => ({ AUDIT_ACTION: {}, extractIpAddress: () => "127.0
 vi.mock("@/lib/providers/encrypt", () => ({ encryptProviderKey: vi.fn(), decryptProviderKey: vi.fn(() => "key") }));
 vi.mock("@/lib/security/outbound-url", () => ({
   validateProviderEndpointUrls: vi.fn(async ({ baseUrl }: { baseUrl: string }) =>
-    baseUrl.includes("docker-proxy") ? "Base URL rejected" : null
+    baseUrl.includes("docker-proxy") ? { reason: "private_host", message: "Base URL rejected" } : null
   ),
 }));
 
@@ -70,6 +70,7 @@ beforeEach(() => {
     isActive: false,
     isShared: false,
     models: [{ upstreamName: "glm", alias: "glm" }],
+    excludedModels: [],
   };
 });
 
@@ -126,5 +127,17 @@ describe("PATCH /api/custom-providers/[id] status change", () => {
 
     expect(res.status).toBe(502);
     expect(row.isActive).toBe(false);
+  });
+
+  it("turns off a provider whose exclusions match every model", async () => {
+    row.isActive = true;
+    row.excludedModels = [{ pattern: "*" }];
+    const list = fakeProxy([{ name: "zai", "base-url": "https://api.z.ai/v1", disabled: false, "api-key-entries": [{ "api-key": "key" }] }]);
+
+    const res = await setActive(false);
+
+    expect(res.status).toBe(200);
+    expect(row.isActive).toBe(false);
+    expect(list()).toEqual([expect.objectContaining({ name: "zai", disabled: true, "api-key-entries": [{ "api-key": "key" }] })]);
   });
 });

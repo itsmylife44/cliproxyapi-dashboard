@@ -63,11 +63,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
 
   it("allows localhost for admins", async () => {
     isUserAdminMock.mockResolvedValue(true);
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
-      body: { cancel: vi.fn() },
-    });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "llama3" }] })));
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://localhost:11434/v1", apiKey: "k" }));
     expect(res.status).toBe(200);
@@ -76,11 +72,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
 
   it("allows 127.0.0.1 for admins", async () => {
     isUserAdminMock.mockResolvedValue(true);
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
-      body: { cancel: vi.fn() },
-    });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "llama3" }] })));
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://127.0.0.1:11434/v1" }));
     expect(res.status).toBe(200);
@@ -120,11 +112,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
 
   it("omits Authorization header when apiKey is missing", async () => {
     isUserAdminMock.mockResolvedValue(true);
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
-      body: { cancel: vi.fn() },
-    });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "llama3" }] })));
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://localhost:11434/v1" }));
     expect(res.status).toBe(200);
@@ -136,11 +124,7 @@ describe("POST /api/custom-providers/fetch-models (issue #197)", () => {
 
   it("sends Authorization header when apiKey is provided", async () => {
     isUserAdminMock.mockResolvedValue(true);
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ data: [{ id: "llama3" }] }),
-      body: { cancel: vi.fn() },
-    });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "llama3" }] })));
     const { POST } = await import("./route");
     const res = await POST(buildRequest({ baseUrl: "http://localhost:11434/v1", apiKey: "secret" }));
     expect(res.status).toBe(200);

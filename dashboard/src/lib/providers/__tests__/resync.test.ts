@@ -76,6 +76,7 @@ function provider(providerId: string, overrides: Partial<StoredProvider> = {}): 
     isActive: true,
     sortOrder: 0,
     models: [{ upstreamName: "m", alias: "m" }],
+    excludedModels: [],
     ...overrides,
   } as StoredProvider;
 }
@@ -89,7 +90,11 @@ beforeEach(() => {
   adminMock.mockImplementation(async (userId: string) => userId.startsWith("admin"));
   updateMock.mockResolvedValue({});
   validateMock.mockImplementation(async (input: { baseUrl: string }) =>
-    input.baseUrl.includes("docker-proxy") ? "Base URL rejected" : null
+    input.baseUrl.includes("docker-proxy")
+      ? { reason: "private_host", message: "Base URL rejected" }
+      : input.baseUrl.includes("unresolvable")
+        ? { reason: "dns_failed", message: "Base URL rejected: Could not resolve hostname" }
+        : null
   );
 });
 
@@ -231,5 +236,48 @@ describe("pushStoredProviders", () => {
 
     expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "skipped", reason: "unsafe_url" });
     expect(proxy.list()).toEqual([]);
+  });
+
+  it("never pushes an empty models list when exclusions remove every mapping", async () => {
+    const proxy = fakeProxy([held("p", { models: [{ name: "m", alias: "m" }] })]);
+    findManyMock.mockResolvedValue([provider("p", { excludedModels: [{ pattern: "*" }] as StoredProvider["excludedModels"] })]);
+
+    expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "skipped", reason: "all_models_excluded" });
+    expect(proxy.puts).toEqual([]);
+  });
+
+  it("evicts an active provider whose host did not resolve, as for any URL the guard could not clear", async () => {
+    const proxy = fakeProxy([held("flaky")]);
+    findManyMock.mockResolvedValue([provider("flaky", { baseUrl: "https://unresolvable.example.com/v1" })]);
+
+    expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "skipped", reason: "dns_failed" });
+    expect(proxy.list()).toEqual([]);
+  });
+
+  it("leaves a provider whose host did not resolve as CLIProxyAPI holds it on the scheduled pass", async () => {
+    const proxy = fakeProxy([held("flaky")]);
+    findManyMock.mockResolvedValue([provider("flaky", { baseUrl: "https://unresolvable.example.com/v1" })]);
+
+    expect((await pushStoredProviders({}, new Map(), { keepUnresolved: true }))[0]).toMatchObject({ status: "failed", reason: "dns_failed" });
+    expect(proxy.list()).toEqual([held("flaky")]);
+  });
+
+  it("keeps a disabled provider whose host did not resolve, with its legacy key, so it can be turned off during an outage", async () => {
+    const proxy = fakeProxy([held("flaky")]);
+    findManyMock.mockResolvedValue([provider("flaky", { isActive: false, apiKeyEncrypted: null, baseUrl: "https://unresolvable.example.com/v1" })]);
+
+    expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "ok" });
+    expect(proxy.list()).toEqual([expect.objectContaining({ name: "flaky", disabled: true, "api-key-entries": [{ "api-key": "held-key" }] })]);
+  });
+
+  it("keeps a disabled provider whose exclusions match every model, with its stored mappings", async () => {
+    const proxy = fakeProxy([held("p", { models: [{ name: "m", alias: "m" }] })]);
+    findManyMock.mockResolvedValue([
+      provider("p", { isActive: false, excludedModels: [{ pattern: "*" }] as StoredProvider["excludedModels"] }),
+    ]);
+
+    expect((await pushStoredProviders({}))[0]).toMatchObject({ status: "ok" });
+    expect(proxy.list()).toEqual([expect.objectContaining({ name: "p", disabled: true })]);
+    expect(proxy.list()[0]?.models).not.toHaveLength(0);
   });
 });

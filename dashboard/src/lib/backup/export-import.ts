@@ -192,6 +192,7 @@ export async function exportDatabase(exportedBy: string): Promise<BackupData> {
     proxyUrl: cp.proxyUrl,
     headers: cp.headers,
     isActive: cp.isActive,
+    autoDiscoverModels: cp.autoDiscoverModels,
     createdAt: cp.createdAt.toISOString(),
     updatedAt: cp.updatedAt.toISOString(),
   }));
@@ -685,6 +686,7 @@ export async function importDatabase(backup: BackupData): Promise<void> {
           proxyUrl: cp.proxyUrl,
           headers: cp.headers ?? undefined,
           isActive: cp.isActive ?? true,
+          autoDiscoverModels: cp.autoDiscoverModels ?? false,
           createdAt: new Date(cp.createdAt),
           updatedAt: new Date(cp.updatedAt),
         })),

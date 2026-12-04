@@ -185,6 +185,7 @@ model CustomProvider {
   createdAt   DateTime @default(now())
   isShared    Boolean  @default(false) // Admin-shared providers are visible to all users
   isActive    Boolean  @default(true)   // Inactive providers stay in CLIProxyAPI with disabled: true
+  autoDiscoverModels Boolean @default(false) // Hourly: add newly listed models, minus excluded patterns
   updatedAt   DateTime @updatedAt
   
   user           User                          @relation(fields: [userId], references: [id], onDelete: Cascade)

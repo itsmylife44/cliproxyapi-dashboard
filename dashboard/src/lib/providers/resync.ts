@@ -7,6 +7,7 @@ import {
   withProviderListLock,
   type ProxyProviderConfig,
 } from "@/lib/providers/custom-provider-sync";
+import { servedModels } from "@/lib/providers/excluded-models";
 import { effectiveProviderPrefix } from "@/lib/providers/model-prefix";
 import { isUserAdmin } from "@/lib/auth/admin";
 import { validateProviderEndpointUrls } from "@/lib/security/outbound-url";
@@ -20,7 +21,7 @@ export interface ResyncResult {
   reason?: string;
 }
 
-export const STORED_PROVIDER_INCLUDE = { models: true } as const;
+export const STORED_PROVIDER_INCLUDE = { models: true, excludedModels: true } as const;
 
 export type StoredProvider = Prisma.CustomProviderGetPayload<{ include: typeof STORED_PROVIDER_INCLUDE }>;
 
@@ -32,7 +33,7 @@ type KeyResolution = { ok: true; apiKey: string } | { ok: false; status: "skippe
  * Rows hashed before encryption landed have no recoverable key: CLIProxyAPI keeps
  * the key its entry already holds until the operator re-enters it.
  */
-function resolveStoredProviderKey(provider: StoredProvider): KeyResolution {
+export function resolveStoredProviderKey(provider: Pick<StoredProvider, "providerId" | "apiKeyHash" | "apiKeyEncrypted">): KeyResolution {
   if (provider.apiKeyHash === null) return { ok: true, apiKey: "" };
   if (!provider.apiKeyEncrypted) return { ok: false, status: "skipped", reason: "no_encrypted_key" };
   const decrypted = decryptProviderKey(provider.apiKeyEncrypted);
@@ -46,13 +47,17 @@ function resolveStoredProviderKey(provider: StoredProvider): KeyResolution {
 type ProviderPlan =
   | { action: "upsert"; config: ProxyProviderConfig; key: KeyResolution }
   | { action: "remove"; status: ResyncResult["status"]; reason: string }
-  | { action: "leave"; status: "failed"; reason: string };
+  | { action: "leave"; status: "skipped" | "failed"; reason: string };
 
-/** What CLIProxyAPI should hold for one stored provider under its owner's current role. */
+/**
+ * What CLIProxyAPI should hold for one stored provider under its owner's current role.
+ * `keepUnresolved` is for the scheduled pass only: there a failed lookup leaves an active entry as held.
+ */
 async function planProvider(
   provider: StoredProvider,
   prefixIsolation: () => Promise<boolean>,
-  knownApiKey: string | undefined
+  knownApiKey: string | undefined,
+  keepUnresolved: boolean
 ): Promise<ProviderPlan> {
   // Rows stored before URL validation existed (or before the owner lost admin)
   // must not reach CLIProxyAPI: validate against the owner's current role.
@@ -61,12 +66,22 @@ async function planProvider(
     { baseUrl: provider.baseUrl, proxyUrl: provider.proxyUrl },
     ownerIsAdmin
   );
-  if (urlError) {
+  const unresolved = urlError?.reason === "dns_failed";
+  // A failed lookup says nothing about where the host points, so an active entry is evicted like any other
+  // URL the guard could not clear. Only the scheduled pass keeps what CLIProxyAPI holds, so a resolver
+  // hiccup does not take a working provider away every hour; startup and manual resync still decide.
+  if (unresolved && provider.isActive && keepUnresolved) {
+    logger.warn({ providerId: provider.providerId, baseUrl: provider.baseUrl }, "Custom provider host did not resolve");
+    return { action: "leave", status: "failed", reason: "dns_failed" };
+  }
+  // An inactive one that merely did not resolve is pushed disabled instead: that sends nothing upstream,
+  // keeps its key, and lets a provider be turned off while its host is down.
+  if (urlError && (!unresolved || provider.isActive)) {
     logger.warn(
-      { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError },
+      { providerId: provider.providerId, userId: provider.userId, baseUrl: provider.baseUrl, reason: urlError.message },
       "Evicting custom provider with unsafe URL"
     );
-    return { action: "remove", status: "skipped", reason: "unsafe_url" };
+    return { action: "remove", status: "skipped", reason: unresolved ? "dns_failed" : "unsafe_url" };
   }
 
   // Non-admin providers are always namespaced under their providerId, and are
@@ -84,6 +99,15 @@ async function planProvider(
     }
   }
 
+  // CLIProxyAPI is never sent an empty models list. An active row keeps what its entry holds until the
+  // exclusions are fixed; an inactive one serves nothing either way, so it carries its stored mappings.
+  let models = pushedModels(provider);
+  if (models.length === 0) {
+    logger.warn({ providerId: provider.providerId, models: provider.models.length }, "Custom provider: exclusions remove every stored model");
+    if (provider.isActive) return { action: "leave", status: "skipped", reason: "all_models_excluded" };
+    models = provider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias }));
+  }
+
   const key: KeyResolution = knownApiKey !== undefined ? { ok: true, apiKey: knownApiKey } : resolveStoredProviderKey(provider);
   return {
     action: "upsert",
@@ -95,10 +119,18 @@ async function planProvider(
       apiKey: key.ok ? key.apiKey : null,
       proxyUrl: provider.proxyUrl,
       headers: provider.headers as Record<string, string> | null,
-      models: provider.models.map(({ upstreamName, alias }) => ({ upstreamName, alias })),
+      models,
       disabled: !provider.isActive,
     },
   };
+}
+
+/** The models CLIProxyAPI gets for a stored provider: its mappings minus those its excluded patterns match. */
+export function pushedModels(provider: {
+  models: Array<{ upstreamName: string; alias: string }>;
+  excludedModels: Array<{ pattern: string }>;
+}): Array<{ upstreamName: string; alias: string }> {
+  return servedModels(provider.models, provider.excludedModels.map((entry) => entry.pattern)).map(({ upstreamName, alias }) => ({ upstreamName, alias }));
 }
 
 /**
@@ -107,11 +139,13 @@ async function planProvider(
  * are read while holding the list lock, so a push always carries the latest stored state and a concurrent
  * push cannot put back an older one. A row whose key the dashboard cannot recover keeps the key its
  * CLIProxyAPI entry holds. One provider failing its checks does not hold back the others.
- * `knownApiKeys` (by providerId) carries keys a request just supplied.
+ * `knownApiKeys` (by providerId) carries keys a request just supplied. `keepUnresolved` leaves an active
+ * provider whose host did not resolve as CLIProxyAPI holds it; without it such a provider is evicted.
  */
 export function pushStoredProviders(
   where: Prisma.CustomProviderWhereInput,
-  knownApiKeys: ReadonlyMap<string, string> = new Map()
+  knownApiKeys: ReadonlyMap<string, string> = new Map(),
+  { keepUnresolved = false }: { keepUnresolved?: boolean } = {}
 ): Promise<ResyncResult[]> {
   return withProviderListLock(async () => {
     const providers = await prisma.customProvider.findMany({
@@ -128,7 +162,7 @@ export function pushStoredProviders(
     const planned: Array<{ provider: StoredProvider; plan: ProviderPlan }> = [];
     for (const provider of providers) {
       try {
-        planned.push({ provider, plan: await planProvider(provider, ensurePrefixIsolation, knownApiKeys.get(provider.providerId)) });
+        planned.push({ provider, plan: await planProvider(provider, ensurePrefixIsolation, knownApiKeys.get(provider.providerId), keepUnresolved) });
       } catch (err) {
         logger.error({ err, providerId: provider.providerId }, "Custom provider check threw");
         planned.push({ provider, plan: { action: "leave", status: "failed", reason: "check_threw" } });

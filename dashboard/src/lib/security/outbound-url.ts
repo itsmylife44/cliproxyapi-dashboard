@@ -91,6 +91,17 @@ export interface OutboundUrlOptions {
   allowedSchemes?: readonly string[];
 }
 
+/** A resolver that never answers must not stall a request past the fetch timeouts that follow it. */
+const DNS_LOOKUP_TIMEOUT_MS = 3_000;
+
+function lookupAddresses(hostname: string): Promise<string[]> {
+  const timeout = Promise.withResolvers<never>();
+  const timer = setTimeout(() => timeout.reject(new Error("DNS lookup timed out")), DNS_LOOKUP_TIMEOUT_MS);
+  return Promise.race([lookup(hostname, { all: true }), timeout.promise])
+    .then((entries) => entries.map((entry) => entry.address))
+    .finally(() => clearTimeout(timer));
+}
+
 function isBlockedAddress(ip: string, allowPrivate: boolean): boolean {
   const family = isIP(ip);
   if (family === 0) return true;
@@ -132,7 +143,7 @@ export async function checkOutboundUrl(raw: string, options: OutboundUrlOptions)
     addresses = [hostname];
   } else {
     try {
-      addresses = (await lookup(hostname, { all: true })).map((entry) => entry.address);
+      addresses = await lookupAddresses(hostname);
     } catch {
       return { ok: false, reason: "dns_failed", hostname };
     }
@@ -161,25 +172,36 @@ export function describeOutboundUrlRejection(reason: OutboundUrlRejection): stri
   }
 }
 
+export interface EndpointUrlRejection {
+  reason: OutboundUrlRejection;
+  message: string;
+}
+
 /**
  * Validate the URLs of a custom provider before it is stored and synced to
  * CLIProxyAPI. Base and proxy URLs share one host policy; only the scheme list
- * differs. Returns a user-facing error message, or null when all are safe.
+ * differs. Returns a rejection with a user-facing message, or null when all are safe.
+ * A URL that is definitely not allowed is reported ahead of one that merely did not
+ * resolve, so `dns_failed` means no URL was found to be unsafe.
  */
 export async function validateProviderEndpointUrls(
   input: { baseUrl?: string | null; proxyUrl?: string | null },
   allowPrivate: boolean
-): Promise<string | null> {
+): Promise<EndpointUrlRejection | null> {
   const endpoints = [
     { label: "Base URL", value: input.baseUrl?.trim(), allowedSchemes: PROVIDER_BASE_URL_SCHEMES },
     { label: "Proxy URL", value: input.proxyUrl?.trim(), allowedSchemes: PROVIDER_PROXY_URL_SCHEMES },
   ];
+  let unresolved: EndpointUrlRejection | null = null;
   for (const { label, value, allowedSchemes } of endpoints) {
     if (!value) continue;
     const check = await checkOutboundUrl(value, { allowPrivate, allowedSchemes });
-    if (!check.ok) return `${label} rejected: ${describeOutboundUrlRejection(check.reason)}`;
+    if (check.ok) continue;
+    const rejection = { reason: check.reason, message: `${label} rejected: ${describeOutboundUrlRejection(check.reason)}` };
+    if (check.reason !== "dns_failed") return rejection;
+    unresolved ??= rejection;
   }
-  return null;
+  return unresolved;
 }
 
 export function getFetchNetworkErrorMessage(fetchError: Error, hostname: string): string {

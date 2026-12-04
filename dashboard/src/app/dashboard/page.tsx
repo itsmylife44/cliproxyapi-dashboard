@@ -16,6 +16,7 @@ import { OmoSettingsNotice } from "@/components/omo-settings-notice";
 import { shouldShowOmoSettingsNotice } from "@/lib/config-generators/upstream/plugins";
 import { getTranslations } from 'next-intl/server';
 import { PROVIDER_CONFIG_KEYS } from "@/lib/providers/constants";
+import { servedModels } from "@/lib/providers/excluded-models";
 
 interface ManagementFetchParams {
   path: string;
@@ -182,7 +183,7 @@ export default async function QuickStartPage() {
               { isShared: true }
             ]
           },
-          include: { models: true },
+          include: { models: true, excludedModels: true },
           orderBy: { sortOrder: "asc" },
         })
       : Promise.resolve([]),
@@ -199,9 +200,13 @@ export default async function QuickStartPage() {
       modelProvidersMap.set(aliasId, [...existing, "OAuth Alias"]);
     }
   }
-  for (const cp of customProviders) {
+  const servedCustomModels = customProviders.map((cp) => ({
+    cp,
+    models: servedModels(cp.models, cp.excludedModels.map((entry) => entry.pattern)),
+  }));
+  for (const { cp, models } of servedCustomModels) {
     const label = cp.name;
-    for (const m of cp.models) {
+    for (const m of models) {
       const id = m.alias;
       if (!availableModelIds.includes(id)) {
         availableModelIds.push(id);
@@ -215,8 +220,8 @@ export default async function QuickStartPage() {
   }
   availableModelIds.sort((a, b) => a.localeCompare(b));
   const allProxyModels = { ...oauthAliasModels, ...buildAvailableModelsFromProxy(proxyModels, modelsDevLimits) };
-  for (const cp of customProviders) {
-    for (const m of cp.models) {
+  for (const { cp, models } of servedCustomModels) {
+    for (const m of models) {
       if (!(m.alias in allProxyModels)) {
         const def = inferModelDefinition(m.upstreamName, cp.providerId, modelsDevLimits);
         allProxyModels[m.alias] = { ...def, name: `${m.alias} (via ${cp.name})` };

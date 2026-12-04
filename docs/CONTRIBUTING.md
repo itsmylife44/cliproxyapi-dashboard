@@ -84,7 +84,7 @@ The dashboard supports multi-language UI using `next-intl`. All user-facing stri
 
 4. **Update translation files**:
    - Add new keys to `messages/en.json` (source of truth)
-   - Add corresponding German translations to `messages/de.json`
+   - Add the same keys to every other catalog: `messages/de.json`, `messages/es.json` and `messages/zh-CN.json`. The locale integrity test fails when a catalog is missing a key.
    - Use ICU format for interpolated values: `t('message', { count: 5 })`
 
 5. **Test in multiple languages**:
@@ -122,12 +122,50 @@ npm run test:watch    # Watch mode
 - Tests use **Vitest**
 - Test files: `*.test.ts` / `*.test.tsx`
 
-## PR Checklist
+## Pull Requests
 
-- [ ] `npx tsc --noEmit` passes with no errors
+### Scope
+
+- **One change per PR.** A feature, a fix or a refactor, not a mix. If the description needs "also", it is probably two PRs.
+- **Keep it reviewable.** Large PRs get split before they get reviewed. Moving code and changing behaviour belong in separate commits, so the move can be checked as a move.
+- **Stacked PRs** are fine. Say which PR yours depends on. Merges are squashed, so a stacked PR needs a rebase once its base lands.
+- **Review rounds fix what the review raised.** New features wait for the next PR.
+
+### Description
+
+- **The description says what the diff does.** List every user-visible change, and update the text whenever you push.
+- **Report the checks you ran, with their real results.** "typecheck clean, eslint clean, vitest 983/983" is useful; a number copied from an earlier push is not.
+- **Say what you did not verify.** "Not tested against a live CLIProxyAPI" saves a review round.
+- You are responsible for everything in the PR, including what a tool or assistant wrote for you.
+
+### Changes that need extra care
+
+- **Database columns** need both a Prisma migration under `dashboard/prisma/migrations/` and the matching `ADD COLUMN IF NOT EXISTS` guard in `dashboard/entrypoint.sh`. Installs use one or the other.
+- **Renamed or reshaped stored data** (settings JSON, rule fields) needs a migration that carries existing values over. Check it against a database that holds the old shape.
+- **Requests to a URL a user supplied** go through `checkOutboundUrl` / `validateProviderEndpointUrls` in `lib/security/outbound-url.ts`, checked against the provider owner's role, with `redirect: "error"`, a timeout and a size limit.
+- **Custom provider writes to CLIProxyAPI** go through `pushStoredProviders` in `lib/providers/resync.ts`. Do not write the `openai-compatibility` list directly.
+- **Background jobs** need a bound on how long they run and on how much one user can add to them.
+- **Behaviour changes for existing installs** get a line in the PR description so they reach the release notes.
+
+### Tests
+
+- A fix comes with a test that fails without it.
+- Test the code you changed, not a mock of it. A test that mocks the function under test proves nothing about it.
+
+### Merging
+
+- CI must be green. First-time contributors need a maintainer to approve the first CI run; after that it runs on every push.
+- Leave "Allow edits from maintainers" on. Small follow-up fixes may be pushed to your branch instead of going another review round.
+
+### Checklist
+
+- [ ] `npm run typecheck` passes with no errors
 - [ ] `npm run lint` passes
 - [ ] `npm test` passes
 - [ ] Conventional commit messages used
+- [ ] One change, and the description matches the diff
+- [ ] New strings added to all four message catalogs
+- [ ] Schema changes have a migration and an `entrypoint.sh` guard
 - [ ] No hardcoded API URLs (use `API_ENDPOINTS.*`)
 - [ ] No hardcoded secrets
 - [ ] New components under 400 lines

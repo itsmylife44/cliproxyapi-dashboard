@@ -5,6 +5,7 @@ import en from "../../../messages/en.json";
 import de from "../../../messages/de.json";
 import es from "../../../messages/es.json";
 import zhCN from "../../../messages/zh-CN.json";
+import ar from "../../../messages/ar.json";
 import type { AbstractIntlMessages } from "use-intl/core";
 
 type UseIntlCore = typeof import("use-intl/core");
@@ -16,7 +17,7 @@ async function loadBuild(build: "development" | "production"): Promise<UseIntlCo
   return import(pathToFileURL(file).href);
 }
 
-const locales: Record<string, AbstractIntlMessages> = { en, de, es, "zh-CN": zhCN };
+const locales: Record<string, AbstractIntlMessages> = { en, de, es, "zh-CN": zhCN, ar };
 
 const cases = [
   // ICU quotes must be consumed, not rendered: ' {"key": "value"}.' in every locale.

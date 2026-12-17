@@ -29,6 +29,13 @@
 - Preserve API key restrictions when exporting and restoring backups.
 - Honor the selected model list in generated Oh My Pi and Claude Code configurations.
 
+## [0.1.96](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.95...dashboard-v0.1.96) (2026-12-17)
+
+
+### Features
+
+* **i18n:** add Arabic translation ([#386](https://github.com/itsmylife44/cliproxyapi-dashboard/issues/386)) ([26c9542](https://github.com/itsmylife44/cliproxyapi-dashboard/commit/26c9542afd23122d254acc2c636c5cb8954dedc6))
+
 ## [0.1.95](https://github.com/itsmylife44/cliproxyapi-dashboard/compare/dashboard-v0.1.94...dashboard-v0.1.95) (2026-12-04)
 
 

@@ -129,6 +129,11 @@ describe("buildCostBreakdown", () => {
     expect(row.cacheWriteTokens).toBe(1_500_000);
     // 1M*3 (input) + 1M*(3*1.25) (5m write) + 0.5M*(3*2) (1h write) = 3 + 3.75 + 3 = 9.75
     expect(row.estimatedCost).toBeCloseTo(9.75, 10);
+    expect(row.costBreakdown.input).toBeCloseTo(3, 10);
+    expect(row.costBreakdown.cached).toBeCloseTo(0, 10);
+    expect(row.costBreakdown.cacheWrite).toBeCloseTo(6.75, 10);
+    expect(row.costBreakdown.output).toBeCloseTo(0, 10);
+    expect(row.costBreakdown.total).toBeCloseTo(row.estimatedCost, 10);
   });
 
   it("shows raw input and cached totals for unpriced models", () => {

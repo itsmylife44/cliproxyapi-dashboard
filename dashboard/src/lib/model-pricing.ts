@@ -925,8 +925,25 @@ export function calculateCacheWriteCost(
   return ((write5m * 1.25 + write1h * 2) * price.inputPer1M) / 1_000_000;
 }
 
+/** Additive dollar components that sum to the total estimated cost. */
+export interface CostBreakdown {
+  input: number;
+  cached: number;
+  cacheWrite: number;
+  output: number;
+  total: number;
+}
+
+export const EMPTY_COST_BREAKDOWN: CostBreakdown = {
+  input: 0,
+  cached: 0,
+  cacheWrite: 0,
+  output: 0,
+  total: 0,
+};
+
 /**
- * Calculate estimated cost for a set of tokens.
+ * Calculate estimated cost split into additive components.
  *
  * The cache-read rate falls back to `inputPer1M` when the provider publishes no
  * distinct cache-read price. How cached tokens relate to `inputTokens` is
@@ -937,6 +954,32 @@ export function calculateCacheWriteCost(
  * - `"included"` (e.g. xAI/OpenAI-compatible): `inputTokens` already contains
  *   the cached tokens, so only the uncached remainder is billed at `inputPer1M`.
  */
+export function calculateCostBreakdown(
+  inputTokens: number,
+  outputTokens: number,
+  price: ModelPrice,
+  cachedTokens = 0,
+  cacheWriteTokens = 0,
+  cacheWrite1hTokens = 0
+): CostBreakdown {
+  const cacheReadRate = price.cacheReadPer1M ?? price.inputPer1M;
+  const { uncachedInput, cached } = splitCachedInput(inputTokens, cachedTokens, price);
+  const input = (uncachedInput / 1_000_000) * price.inputPer1M;
+  const cachedCost = (cached / 1_000_000) * cacheReadRate;
+  const cacheWrite = calculateCacheWriteCost(cacheWriteTokens, cacheWrite1hTokens, price);
+  const output = (outputTokens / 1_000_000) * price.outputPer1M;
+  return {
+    input,
+    cached: cachedCost,
+    cacheWrite,
+    output,
+    total: input + cachedCost + cacheWrite + output,
+  };
+}
+
+/**
+ * Calculate estimated cost for a set of tokens.
+ */
 export function calculateCost(
   inputTokens: number,
   outputTokens: number,
@@ -945,14 +988,14 @@ export function calculateCost(
   cacheWriteTokens = 0,
   cacheWrite1hTokens = 0
 ): number {
-  const cacheReadRate = price.cacheReadPer1M ?? price.inputPer1M;
-  const { uncachedInput, cached } = splitCachedInput(inputTokens, cachedTokens, price);
-  return (
-    (uncachedInput / 1_000_000) * price.inputPer1M +
-    (cached / 1_000_000) * cacheReadRate +
-    calculateCacheWriteCost(cacheWriteTokens, cacheWrite1hTokens, price) +
-    (outputTokens / 1_000_000) * price.outputPer1M
-  );
+  return calculateCostBreakdown(
+    inputTokens,
+    outputTokens,
+    price,
+    cachedTokens,
+    cacheWriteTokens,
+    cacheWrite1hTokens
+  ).total;
 }
 
 /** Token totals for one prompt-size tier. */
@@ -978,7 +1021,7 @@ function withTierRates(price: ModelPrice, tier: LongContextPrice | PeakPrice | u
 }
 
 /**
- * Cost for a model split into disjoint standard, long-context and peak buckets.
+ * Cost breakdown for a model split into disjoint standard, long-context and peak buckets.
  *
  * Both tiers are chosen per request before aggregation, because providers bill
  * the *whole* request at the tier's rate — it cannot be derived from a summed
@@ -986,14 +1029,14 @@ function withTierRates(price: ModelPrice, tier: LongContextPrice | PeakPrice | u
  * long-context bucket only, so the tiers never stack. A model without a given
  * tier bills that bucket at its standard rates.
  */
-export function calculateTieredCost(
+export function calculateTieredCostBreakdown(
   standard: TokenBuckets,
   longContext: TokenBuckets,
   price: ModelPrice,
   peak: TokenBuckets = EMPTY_BUCKETS
-): number {
+): CostBreakdown {
   const bucketCost = (buckets: TokenBuckets, rates: ModelPrice) =>
-    calculateCost(
+    calculateCostBreakdown(
       buckets.inputTokens,
       buckets.outputTokens,
       rates,
@@ -1001,11 +1044,28 @@ export function calculateTieredCost(
       buckets.cacheWriteTokens ?? 0,
       buckets.cacheWrite1hTokens ?? 0
     );
-  return (
-    bucketCost(standard, price) +
-    bucketCost(longContext, withTierRates(price, price.longContext)) +
-    bucketCost(peak, withTierRates(price, price.peak))
-  );
+  const std = bucketCost(standard, price);
+  const lng = bucketCost(longContext, withTierRates(price, price.longContext));
+  const pk = bucketCost(peak, withTierRates(price, price.peak));
+  return {
+    input: std.input + lng.input + pk.input,
+    cached: std.cached + lng.cached + pk.cached,
+    cacheWrite: std.cacheWrite + lng.cacheWrite + pk.cacheWrite,
+    output: std.output + lng.output + pk.output,
+    total: std.total + lng.total + pk.total,
+  };
+}
+
+/**
+ * Cost for a model split into disjoint standard, long-context and peak buckets.
+ */
+export function calculateTieredCost(
+  standard: TokenBuckets,
+  longContext: TokenBuckets,
+  price: ModelPrice,
+  peak: TokenBuckets = EMPTY_BUCKETS
+): number {
+  return calculateTieredCostBreakdown(standard, longContext, price, peak).total;
 }
 
 export function calculateRequestCost(tokens: TokenBuckets, timestamp: Date, price: ModelPrice): number {

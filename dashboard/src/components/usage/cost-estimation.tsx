@@ -3,13 +3,92 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { CHART_COLORS, SERIES_PALETTE, formatCompact } from "@/components/ui/chart-theme";
-import { loadCustomPricing, formatUSD, type ModelPrice } from "@/lib/model-pricing";
+import { loadCustomPricing, formatUSD, type CostBreakdown, type ModelPrice } from "@/lib/model-pricing";
 import {
   buildCostBreakdown,
   aggregateByProvider,
   formatRate,
   type UsageKey,
 } from "@/lib/usage-cost-breakdown";
+
+/* ── Helpers ──────────────────────────────────────────────── */
+
+function CostBreakdownBar({
+  baseColor,
+  relativeWidth,
+  breakdown,
+  labels,
+  className = "",
+}: {
+  baseColor: string;
+  relativeWidth: number;
+  breakdown: CostBreakdown;
+  labels: { input: string; cached: string; cacheWrite: string; output: string };
+  className?: string;
+}) {
+  if (relativeWidth <= 0 || breakdown.total <= 0) return null;
+
+  // Column order (Input -> Cached -> Cache Write -> Output) fading cleanly
+  // from full baseColor on the left toward --surface-base on the right.
+  const segments = [
+    {
+      key: "input",
+      label: labels.input,
+      value: breakdown.input,
+      color: baseColor,
+    },
+    {
+      key: "cached",
+      label: labels.cached,
+      value: breakdown.cached,
+      color: `color-mix(in srgb, ${baseColor} 65%, var(--surface-base))`,
+    },
+    ...(breakdown.cacheWrite > 0
+      ? [
+          {
+            key: "cacheWrite",
+            label: labels.cacheWrite,
+            value: breakdown.cacheWrite,
+            color: `color-mix(in srgb, ${baseColor} 48%, var(--surface-base))`,
+          },
+        ]
+      : []),
+    {
+      key: "output",
+      label: labels.output,
+      value: breakdown.output,
+      color: `color-mix(in srgb, ${baseColor} 30%, var(--surface-base))`,
+    },
+  ].filter((seg) => seg.value > 0);
+
+  const summary = segments
+    .map((seg) => `${seg.label}: ${formatUSD(seg.value)}`)
+    .join(" · ");
+
+  return (
+    <div
+      className={`h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)] ${className}`}
+      title={summary}
+    >
+      <div
+        className="flex h-full overflow-hidden rounded-full"
+        style={{ width: `${Math.min(100, relativeWidth)}%` }}
+      >
+        {segments.map((seg) => (
+          <div
+            key={seg.key}
+            className="h-full"
+            style={{
+              width: `${(seg.value / breakdown.total) * 100}%`,
+              backgroundColor: seg.color,
+            }}
+            title={`${seg.label}: ${formatUSD(seg.value)}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /* ── Types ────────────────────────────────────────────────── */
 
@@ -56,13 +135,24 @@ export function CostEstimation({
   const isUnpricedOpen = unpricedExpanded || pricedModels.length === 0;
   const maxModelCost = Math.max(0, ...costBreakdown.map((m) => m.estimatedCost));
   const maxProviderCost = Math.max(0, ...providerCostList.map((p) => p.estimatedCost));
+  const hasCacheWrites = costBreakdown.some((entry) => entry.cacheWriteTokens > 0);
+
+  const tokenLabels = {
+    input: t("input"),
+    cached: t("cached"),
+    cacheWrite: t("cacheWrite"),
+    output: t("output"),
+  };
 
   const getTokenCells = (entry: (typeof costBreakdown)[number]) => [
     { key: "input", label: t("input"), value: entry.inputTokens },
     { key: "cached", label: t("cached"), value: entry.cachedTokens },
-    { key: "cacheWrite", label: t("cacheWrite"), value: entry.cacheWriteTokens },
+    ...(hasCacheWrites ? [{ key: "cacheWrite", label: t("cacheWrite"), value: entry.cacheWriteTokens }] : []),
     { key: "output", label: t("output"), value: entry.outputTokens },
   ];
+
+  const tokenGridCols = hasCacheWrites ? "grid-cols-4" : "grid-cols-3";
+  const desktopColCount = hasCacheWrites ? 9 : 8;
 
   return (
     <section className="space-y-4">
@@ -153,16 +243,14 @@ export function CostEstimation({
                       </div>
                     </div>
 
-                    {relativeWidth > 0 && (
-                      <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${Math.min(100, relativeWidth)}%`, backgroundColor: color }}
-                        />
-                      </div>
-                    )}
+                    <CostBreakdownBar
+                      baseColor={color}
+                      relativeWidth={relativeWidth}
+                      breakdown={entry.costBreakdown}
+                      labels={tokenLabels}
+                    />
 
-                    <div className="grid grid-cols-4 gap-2 text-[11px] tabular-nums">
+                    <div className={`grid ${tokenGridCols} gap-2 text-[11px] tabular-nums`}>
                       {getTokenCells(entry).map((cell) => (
                         <div key={cell.key} className="min-w-0" title={cell.value.toLocaleString()}>
                           <span className="block truncate text-[10px] font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
@@ -212,7 +300,7 @@ export function CostEstimation({
                                 {entry.requests.toLocaleString()} {t("requestsHeader").toLowerCase()}
                               </span>
                             </div>
-                            <div className="grid grid-cols-4 gap-2 text-[11px] tabular-nums">
+                            <div className={`grid ${tokenGridCols} gap-2 text-[11px] tabular-nums`}>
                               {getTokenCells(entry).map((cell) => (
                                 <div key={cell.key} className="min-w-0" title={cell.value.toLocaleString()}>
                                   <span className="block truncate text-[10px] uppercase tracking-[0.04em] text-[var(--text-muted)]">
@@ -252,9 +340,11 @@ export function CostEstimation({
                       <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         {t("cached")}
                       </th>
-                      <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                        {t("cacheWrite")}
-                      </th>
+                      {hasCacheWrites && (
+                        <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                          {t("cacheWrite")}
+                        </th>
+                      )}
                       <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         {t("output")}
                       </th>
@@ -273,17 +363,13 @@ export function CostEstimation({
                           <div className="max-w-[240px] truncate font-mono text-[11px] font-medium text-[var(--text-primary)]" title={entry.model}>
                             {entry.model}
                           </div>
-                          {relativeWidth > 0 && (
-                            <div className="mt-1 h-1 w-full max-w-[180px] overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                              <div
-                                className="h-full rounded-full"
-                                style={{
-                                  width: `${Math.min(100, relativeWidth)}%`,
-                                  backgroundColor: color,
-                                }}
-                              />
-                            </div>
-                          )}
+                          <CostBreakdownBar
+                            baseColor={color}
+                            relativeWidth={relativeWidth}
+                            breakdown={entry.costBreakdown}
+                            labels={tokenLabels}
+                            className="mt-1 max-w-[180px]"
+                          />
                         </td>
                         <td className="px-3 py-2">
                           <span className="inline-block rounded border border-[var(--surface-border)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
@@ -321,7 +407,7 @@ export function CostEstimation({
                     {unpricedModels.length > 0 && (
                       <>
                         <tr>
-                          <td colSpan={9} className="p-0">
+                          <td colSpan={desktopColCount} className="p-0">
                             <button
                               type="button"
                               aria-expanded={isUnpricedOpen}

@@ -2,7 +2,9 @@
 
 # CLIProxyAPI Dashboard — Local Setup (macOS / Linux)
 # Requires: Docker Desktop
-# Usage: ./setup-local.sh [--down] [--reset]
+# Usage: ./setup-local.sh [--build] [--down] [--reset]
+# Only needs docker-compose.local.yml next to it; --build and the Perplexity
+# sidecar need the full repository.
 
 set -euo pipefail
 
@@ -30,15 +32,23 @@ log_error() {
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.local.yml"
+BUILD_COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.local.build.yml"
 ENV_FILE="${SCRIPT_DIR}/.env"
 
 show_usage() {
-    echo "Usage: ./setup-local.sh [--down] [--reset]"
+    echo "Usage: ./setup-local.sh [--build] [--down] [--reset]"
+    echo "  --build  Build the dashboard from ./dashboard instead of pulling the published image"
+    echo "  --down   Stop the stack"
+    echo "  --reset  Stop the stack and delete all data"
 }
 
 ACTION="up"
+BUILD_FROM_SOURCE=0
 for arg in "$@"; do
     case "$arg" in
+        --build)
+            BUILD_FROM_SOURCE=1
+            ;;
         --down)
             ACTION="down"
             ;;
@@ -112,11 +122,13 @@ generate_env_file() {
 
     ensure_openssl
 
-    # Ask about Perplexity Pro Sidecar
+    # Ask about Perplexity Pro Sidecar (built from source, so only with the full repository)
     local enable_perplexity=0
-    echo ""
-    log_info "Perplexity Pro Sidecar provides an OpenAI-compatible API wrapper for Perplexity Pro subscriptions."
-    while true; do
+    if [ -d "${SCRIPT_DIR}/perplexity-sidecar" ]; then
+        echo ""
+        log_info "Perplexity Pro Sidecar provides an OpenAI-compatible API wrapper for Perplexity Pro subscriptions."
+    fi
+    while [ -d "${SCRIPT_DIR}/perplexity-sidecar" ]; do
         read -r -p "Enable Perplexity Pro Sidecar? [y/N]: " PPLX_ANSWER
         case "${PPLX_ANSWER:-}" in
             [Yy])
@@ -153,7 +165,7 @@ COMPOSE_PROFILES=perplexity
 PERPLEXITY_SIDECAR_SECRET=${perplexity_sidecar_secret}
 EOF
         log_success "Perplexity Pro Sidecar enabled"
-    else
+    elif [ -d "${SCRIPT_DIR}/perplexity-sidecar" ]; then
         log_info "Perplexity Pro Sidecar disabled (can be enabled later by adding COMPOSE_PROFILES=perplexity to .env)"
     fi
 
@@ -262,18 +274,35 @@ main() {
             ;;
     esac
 
+    local compose_args=(-f "$COMPOSE_FILE")
+    if [ "$BUILD_FROM_SOURCE" -eq 1 ]; then
+        if [ ! -f "$BUILD_COMPOSE_FILE" ] || [ ! -d "${SCRIPT_DIR}/dashboard" ]; then
+            log_error "--build needs the full repository (docker-compose.local.build.yml and dashboard/)."
+            exit 1
+        fi
+        compose_args+=(-f "$BUILD_COMPOSE_FILE")
+    fi
+
     generate_env_file
     generate_config_yaml
 
-    log_info "Starting local stack (with local dashboard build)..."
-    docker compose -f "$COMPOSE_FILE" up -d --build
+    if [ "$BUILD_FROM_SOURCE" -eq 1 ]; then
+        log_info "Starting local stack (building the dashboard from source)..."
+    else
+        log_info "Pulling the latest dashboard image..."
+        docker compose "${compose_args[@]}" pull dashboard \
+            || log_warning "Could not pull the dashboard image; using the local copy if there is one."
+        log_info "Starting local stack..."
+    fi
+    # --build also rebuilds the Perplexity sidecar when its profile is enabled
+    docker compose "${compose_args[@]}" up -d --build
 
     log_info "Waiting for services to become healthy..."
     wait_for_health
 
     log_success "CLIProxyAPI Dashboard is running!"
     echo "  Dashboard: http://localhost:3000"
-    echo "  API:       http://localhost:11451"
+    echo "  API:       http://localhost:8317"
     echo ""
     echo "  Stop:  ./setup-local.sh --down"
     echo "  Reset: ./setup-local.sh --reset"

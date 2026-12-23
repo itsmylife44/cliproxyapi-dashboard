@@ -37,16 +37,14 @@ from any directory.
 
 ### Local build vs image behavior (important)
 
-For local development, `docker-compose.local.yml` builds the dashboard from your local source (`build: ./dashboard`).
-
-If you previously used a pulled image or changed local files, always rebuild explicitly:
+`docker-compose.local.yml` runs the published dashboard image, so changes to your local source have no effect by default. To run them, build from source:
 
 ```bash
-docker compose -f docker-compose.local.yml down -v
-docker compose -f docker-compose.local.yml up -d --build
+./setup-local.sh --build      # macOS/Linux
+.\setup-local.ps1 -Build      # Windows
 ```
 
-This avoids running stale dashboard images and ensures recent migration/entrypoint fixes are included.
+Running the script without the flag pulls the latest published image and switches back to it. Your data is kept in both cases.
 
 ### Windows: `entrypoint.sh` "No such file or directory"
 
@@ -56,11 +54,11 @@ If you see:
 [FATAL tini (7)] exec ./entrypoint.sh failed: No such file or directory
 ```
 
-This is typically caused by Windows CRLF line endings in shell scripts. The Docker build now normalizes `entrypoint.sh` automatically, but if you still hit this after pulling updates, run a clean rebuild:
+This is typically caused by Windows CRLF line endings in shell scripts when building from source. The Docker build now normalizes `entrypoint.sh` automatically, but if you still hit this after pulling updates, run a clean rebuild:
 
 ```bash
-docker compose -f docker-compose.local.yml build --no-cache dashboard
-docker compose -f docker-compose.local.yml up -d
+docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml build --no-cache dashboard
+docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml up -d
 ```
 
 **Check systemd status:**

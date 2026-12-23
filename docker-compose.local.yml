@@ -1,6 +1,7 @@
 # Local setup for macOS / Windows (Docker Desktop)
 # No Caddy, no TLS, no systemd — everything on localhost
-# Usage: docker compose -f docker-compose.local.yml up -d
+# Usage: ./setup-local.sh (creates .env and config.local.yaml, then starts this file)
+# Build the dashboard from source instead: ./setup-local.sh --build
 
 services:
   postgres:
@@ -117,7 +118,7 @@ services:
       start_period: 10s
 
   dashboard:
-    build: ./dashboard
+    image: ghcr.io/itsmylife44/cliproxyapi-dashboard/dashboard:latest
     container_name: cliproxyapi-dashboard
     restart: unless-stopped
     networks:

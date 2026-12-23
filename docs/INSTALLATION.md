@@ -172,11 +172,12 @@ Run the full stack locally using Docker Desktop — no server, domain, or TLS re
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/itsmylife44/cliproxyapi-dashboard.git
-cd cliproxyapi-dashboard
-./setup-local.sh
-./setup-local.sh --down    # Stop
-./setup-local.sh --reset   # Reset (removes all data)
+mkdir cliproxyapi-dashboard && cd cliproxyapi-dashboard
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/setup-local.sh
+bash setup-local.sh
+bash setup-local.sh --down    # Stop
+bash setup-local.sh --reset   # Reset (removes all data)
 ```
 
 ![Local Setup macOS](code-snippets/local-setup-mac.png)
@@ -184,19 +185,30 @@ cd cliproxyapi-dashboard
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/itsmylife44/cliproxyapi-dashboard.git
-cd cliproxyapi-dashboard
-.\setup-local.ps1
-.\setup-local.ps1 -Down    # Stop
-.\setup-local.ps1 -Reset   # Reset (removes all data)
+mkdir cliproxyapi-dashboard; cd cliproxyapi-dashboard
+curl.exe -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/docker-compose.local.yml
+curl.exe -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/setup-local.ps1
+powershell -ExecutionPolicy Bypass -File .\setup-local.ps1
+powershell -ExecutionPolicy Bypass -File .\setup-local.ps1 -Down    # Stop
+powershell -ExecutionPolicy Bypass -File .\setup-local.ps1 -Reset   # Reset (removes all data)
 ```
 
 ![Local Setup Windows](code-snippets/local-setup-windows.png)
 
-Dashboard runs on `localhost:3000`, CLIProxyAPI proxy on `localhost:11451`.
+Dashboard runs on `localhost:3000`, CLIProxyAPI proxy on `localhost:8317`.
 
-> Note: Local setup builds the dashboard from your checked-out source (`build: ./dashboard`).
-> If you pull updates, rerun setup (or run `docker compose -f docker-compose.local.yml up -d --build`) to ensure the latest local changes are baked into the container.
+To update the dashboard, rerun the setup script and keep the existing `.env`: it pulls the latest published image.
+
+### Building from source
+
+The Perplexity sidecar and your own source changes need the full repository:
+
+```bash
+git clone https://github.com/itsmylife44/cliproxyapi-dashboard.git
+cd cliproxyapi-dashboard
+./setup-local.sh           # Published dashboard image, asks about the Perplexity sidecar
+./setup-local.sh --build   # Dashboard built from ./dashboard (Windows: .\setup-local.ps1 -Build)
+```
 
 ## Manual Installation
 

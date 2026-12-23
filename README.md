@@ -46,13 +46,13 @@
 > **Local use (macOS/Windows/Linux)**: Only Docker Desktop required.
 
 ```bash
-git clone https://github.com/itsmylife44/cliproxyapi-dashboard.git
-cd cliproxyapi-dashboard
-./setup-local.sh          # macOS/Linux
-# .\setup-local.ps1       # Windows
+mkdir cliproxyapi-dashboard && cd cliproxyapi-dashboard
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/setup-local.sh
+bash setup-local.sh
 ```
 
-The local setup scripts start Docker Compose with a local dashboard build (`--build`) so your current source changes are used.
+No git clone needed: the script generates the secrets and config, then starts the published Docker images. On Windows, see [Local Setup](docs/INSTALLATION.md#local-setup-macos--windows--linux). To run your own source changes, clone the repository and use `./setup-local.sh --build`.
 
 Open **http://localhost:3000** → create admin account → done.
 

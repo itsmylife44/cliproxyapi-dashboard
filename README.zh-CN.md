@@ -46,13 +46,13 @@
 > **本地使用（macOS / Windows / Linux）**：只需安装 Docker Desktop。
 
 ```bash
-git clone https://github.com/itsmylife44/cliproxyapi-dashboard.git
-cd cliproxyapi-dashboard
-./setup-local.sh          # macOS/Linux
-# .\setup-local.ps1       # Windows
+mkdir cliproxyapi-dashboard && cd cliproxyapi-dashboard
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/setup-local.sh
+bash setup-local.sh
 ```
 
-本地安装脚本会通过 Docker Compose 构建并启动仪表盘（使用 `--build`），因此会包含您当前工作目录中的源码修改。
+无需 git clone：脚本会生成密钥和配置，然后启动已发布的 Docker 镜像。Windows 用户请参阅[本地安装](docs/INSTALLATION.md#local-setup-macos--windows--linux)。如需运行自己修改的源码，请克隆仓库并使用 `./setup-local.sh --build`。
 
 打开 **http://localhost:3000** → 创建管理员账号 → 即可使用。
 

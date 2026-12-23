@@ -28,7 +28,8 @@ cliproxyapi-dashboard/
 │   └── config/               # Caddy, env templates
 ├── perplexity-sidecar/       # FastAPI OpenAI-compatible wrapper
 ├── docs/                     # Installation, configuration, troubleshooting
-├── docker-compose.local.yml  # Local development stack
+├── docker-compose.local.yml  # Local stack (published dashboard image)
+├── docker-compose.local.build.yml  # Override: build dashboard from source
 ├── setup-local.sh            # Local stack bootstrap
 └── install.sh                # Automated server installation
 ```
@@ -92,7 +93,8 @@ npx prisma studio        # Database GUI
 ### Local Development Stack
 ```bash
 # Full local stack (dashboard + postgres + proxy)
-./setup-local.sh         # Start local stack
+./setup-local.sh         # Start local stack (published dashboard image)
+./setup-local.sh --build # Start local stack with the dashboard built from source
 ./setup-local.sh --down  # Stop stack
 ./setup-local.sh --reset # Reset database
 

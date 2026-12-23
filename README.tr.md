@@ -46,13 +46,13 @@
 > **Yerel kullanım (macOS/Windows/Linux)**: Yalnızca Docker Desktop gereklidir.
 
 ```bash
-git clone https://github.com/itsmylife44/cliproxyapi-dashboard.git
-cd cliproxyapi-dashboard
-./setup-local.sh          # macOS/Linux
-# .\setup-local.ps1       # Windows
+mkdir cliproxyapi-dashboard && cd cliproxyapi-dashboard
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/itsmylife44/cliproxyapi-dashboard/main/setup-local.sh
+bash setup-local.sh
 ```
 
-Yerel kurulum betikleri, mevcut kaynak kodu değişikliklerinizin kullanılması için Docker Compose'u yerel bir kontrol paneli derlemesiyle (`--build`) başlatır.
+Git clone gerekmez: betik, gizli anahtarları ve yapılandırmayı oluşturur, ardından yayımlanmış Docker imajlarını başlatır. Windows için [Yerel Kurulum](docs/INSTALLATION.md#local-setup-macos--windows--linux) bölümüne bakın. Kendi kaynak kodu değişikliklerinizi çalıştırmak için depoyu klonlayın ve `./setup-local.sh --build` komutunu kullanın.
 
 **http://localhost:3000** adresini açın → yönetici hesabı oluşturun → tamamlandı.
 

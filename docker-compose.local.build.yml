@@ -1,0 +1,8 @@
+# Override for docker-compose.local.yml: build the dashboard from ./dashboard
+# instead of using the published image.
+# Usage: ./setup-local.sh --build   (Windows: .\setup-local.ps1 -Build)
+
+services:
+  dashboard:
+    image: cliproxyapi-dashboard:local
+    build: ./dashboard

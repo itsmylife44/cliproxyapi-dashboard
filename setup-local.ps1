@@ -1,4 +1,7 @@
+# Only needs docker-compose.local.yml next to it; -Build and the Perplexity
+# sidecar need the full repository.
 Param(
+    [switch]$Build,
     [switch]$Down,
     [switch]$Reset
 )
@@ -37,6 +40,7 @@ function New-RandomBase64([int]$LengthBytes) {
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ComposeFile = Join-Path $ScriptDir "docker-compose.local.yml"
+$BuildComposeFile = Join-Path $ScriptDir "docker-compose.local.build.yml"
 $EnvFile = Join-Path $ScriptDir ".env"
 
 function Assert-DockerAvailable {
@@ -95,11 +99,14 @@ function Ensure-EnvFile {
     $mgmt = New-RandomHex 32
     $pg = New-RandomHex 32
 
-    # Ask about Perplexity Pro Sidecar
-    Write-Host ""
-    Write-Info "Perplexity Pro Sidecar provides an OpenAI-compatible API wrapper for Perplexity Pro subscriptions."
+    # Ask about Perplexity Pro Sidecar (built from source, so only with the full repository)
     $enablePerplexity = $false
-    while ($true) {
+    $hasSidecar = Test-Path (Join-Path $ScriptDir "perplexity-sidecar") -PathType Container
+    if ($hasSidecar) {
+        Write-Host ""
+        Write-Info "Perplexity Pro Sidecar provides an OpenAI-compatible API wrapper for Perplexity Pro subscriptions."
+    }
+    while ($hasSidecar) {
         $pplxAns = Read-Host "Enable Perplexity Pro Sidecar? [y/N]"
         if ([string]::IsNullOrWhiteSpace($pplxAns) -or $pplxAns -match '^[Nn]$') {
             $enablePerplexity = $false
@@ -123,7 +130,7 @@ function Ensure-EnvFile {
         $contentLines += "COMPOSE_PROFILES=perplexity"
         $contentLines += "PERPLEXITY_SIDECAR_SECRET=$pplxSecret"
         Write-Success "Perplexity Pro Sidecar enabled"
-    } else {
+    } elseif ($hasSidecar) {
         Write-Info "Perplexity Pro Sidecar disabled (can be enabled later by adding COMPOSE_PROFILES=perplexity to .env)"
     }
 
@@ -247,18 +254,41 @@ if ($Down) {
     exit 0
 }
 
+$composeArgs = @("-f", $ComposeFile)
+if ($Build) {
+    if (-not (Test-Path $BuildComposeFile) -or -not (Test-Path (Join-Path $ScriptDir "dashboard") -PathType Container)) {
+        Write-ErrorMsg "-Build needs the full repository (docker-compose.local.build.yml and dashboard/)."
+        exit 1
+    }
+    $composeArgs += @("-f", $BuildComposeFile)
+}
+
 Ensure-EnvFile
 Ensure-ConfigYaml
 
-Write-Info "Starting local stack (with local dashboard build)..."
-docker compose -f $ComposeFile up -d --build 2>&1 | Write-Host
+if ($Build) {
+    Write-Info "Starting local stack (building the dashboard from source)..."
+} else {
+    Write-Info "Pulling the latest dashboard image..."
+    docker compose @composeArgs pull dashboard
+    if ($LASTEXITCODE -ne 0) {
+        Write-WarningMsg "Could not pull the dashboard image; using the local copy if there is one."
+    }
+    Write-Info "Starting local stack..."
+}
+# --build also rebuilds the Perplexity sidecar when its profile is enabled
+docker compose @composeArgs up -d --build
+if ($LASTEXITCODE -ne 0) {
+    Write-ErrorMsg "Could not start the local stack."
+    exit 1
+}
 
 Write-Info "Waiting for services to become healthy..."
 Wait-ForHealth
 
 Write-Success "CLIProxyAPI Dashboard is running!"
 Write-Host "  Dashboard: http://localhost:3000"
-Write-Host "  API:       http://localhost:11451"
+Write-Host "  API:       http://localhost:8317"
 Write-Host ""
 Write-Host "  Stop:  .\setup-local.ps1 -Down"
 Write-Host "  Reset: .\setup-local.ps1 -Reset"

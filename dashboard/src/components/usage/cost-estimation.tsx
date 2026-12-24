@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { CHART_COLORS, SERIES_PALETTE, formatCompact } from "@/components/ui/chart-theme";
 import { loadCustomPricing, formatUSD, type CostBreakdown, type ModelPrice } from "@/lib/model-pricing";
@@ -12,6 +13,58 @@ import {
 } from "@/lib/usage-cost-breakdown";
 
 /* ── Helpers ──────────────────────────────────────────────── */
+
+type CostSegmentKey = "input" | "cached" | "cacheWrite" | "output";
+
+/**
+ * Derive a strictly monotonic, high-contrast segment color from a row's palette color.
+ * Steps smoothly in lightness, chroma, and hue from left (Input) to right (Output)
+ * with no dark-light-dark dip, keeping Output richest so output-heavy rows stay bold.
+ */
+function getSegmentColor(baseColor: string, key: CostSegmentKey): string {
+  switch (key) {
+    case "input":
+      return `color-mix(in oklch, oklch(from ${baseColor} l calc(c * 0.85) calc(h - 32)) 66%, var(--surface-base))`;
+    case "cached":
+      return `oklch(from ${baseColor} l calc(c * 0.95) calc(h - 8))`;
+    case "cacheWrite":
+      return `color-mix(in oklch, oklch(from ${baseColor} l c calc(h + 16)) 86%, var(--text-primary))`;
+    case "output":
+      return `color-mix(in oklch, oklch(from ${baseColor} l c calc(h + 34)) 68%, var(--text-primary))`;
+  }
+}
+
+function CostSegmentLegend({
+  hasCacheWrites,
+  labels,
+}: {
+  hasCacheWrites: boolean;
+  labels: { input: string; cached: string; cacheWrite: string; output: string };
+}) {
+  const items: Array<{ key: CostSegmentKey; label: string }> = [
+    { key: "input", label: labels.input },
+    { key: "cached", label: labels.cached },
+    ...(hasCacheWrites ? [{ key: "cacheWrite" as const, label: labels.cacheWrite }] : []),
+    { key: "output", label: labels.output },
+  ];
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]"
+      aria-hidden="true"
+    >
+      {items.map((item) => (
+        <span key={item.key} className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2 w-2.5 rounded-[2px]"
+            style={{ backgroundColor: getSegmentColor(CHART_COLORS.primary, item.key) }}
+          />
+          <span>{item.label}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function CostBreakdownBar({
   baseColor,
@@ -26,67 +79,169 @@ function CostBreakdownBar({
   labels: { input: string; cached: string; cacheWrite: string; output: string };
   className?: string;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [pinned, setPinned] = useState(false);
+  const [popoverPos, setPopoverPos] = useState<{
+    left: number;
+    top: number;
+    placeBelow: boolean;
+  } | null>(null);
+
+  const computePos = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const estimatedHeight = 110;
+    const placeBelow = rect.top < estimatedHeight + 16;
+    const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - 208));
+    return {
+      left: clampedLeft,
+      top: placeBelow ? rect.bottom + 4 : rect.top - 4,
+      placeBelow,
+    };
+  }, []);
+
+  const openPopover = useCallback(() => {
+    const pos = computePos();
+    if (pos) setPopoverPos(pos);
+  }, [computePos]);
+
+  const closePopover = useCallback(() => {
+    setPinned(false);
+    setPopoverPos(null);
+  }, []);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (triggerRef.current && !triggerRef.current.contains(e.target as Node)) {
+        closePopover();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closePopover();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", closePopover, true);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", closePopover, true);
+    };
+  }, [pinned, closePopover]);
+
   if (relativeWidth <= 0 || breakdown.total <= 0) return null;
 
-  // Column order (Input -> Cached -> Cache Write -> Output) fading cleanly
-  // from full baseColor on the left toward --surface-base on the right.
-  const segments = [
-    {
-      key: "input",
-      label: labels.input,
-      value: breakdown.input,
-      color: baseColor,
-    },
-    {
-      key: "cached",
-      label: labels.cached,
-      value: breakdown.cached,
-      color: `color-mix(in srgb, ${baseColor} 65%, var(--surface-base))`,
-    },
-    ...(breakdown.cacheWrite > 0
-      ? [
-          {
-            key: "cacheWrite",
-            label: labels.cacheWrite,
-            value: breakdown.cacheWrite,
-            color: `color-mix(in srgb, ${baseColor} 48%, var(--surface-base))`,
-          },
-        ]
-      : []),
-    {
-      key: "output",
-      label: labels.output,
-      value: breakdown.output,
-      color: `color-mix(in srgb, ${baseColor} 30%, var(--surface-base))`,
-    },
-  ].filter((seg) => seg.value > 0);
+  // Column order (Input -> Cached -> Cache Write -> Output) with a strictly
+  // monotonic lightness, saturation, and hue progression.
+  const segments = (
+    [
+      { key: "input" as const, label: labels.input, value: breakdown.input },
+      { key: "cached" as const, label: labels.cached, value: breakdown.cached },
+      ...(breakdown.cacheWrite > 0
+        ? [{ key: "cacheWrite" as const, label: labels.cacheWrite, value: breakdown.cacheWrite }]
+        : []),
+      { key: "output" as const, label: labels.output, value: breakdown.output },
+    ]
+  )
+    .filter((seg) => seg.value > 0)
+    .map((seg) => ({
+      ...seg,
+      color: getSegmentColor(baseColor, seg.key),
+      pct: (seg.value / breakdown.total) * 100,
+    }));
 
   const summary = segments
     .map((seg) => `${seg.label}: ${formatUSD(seg.value)}`)
     .join(" · ");
 
   return (
-    <div
-      className={`h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)] ${className}`}
-      title={summary}
-    >
-      <div
-        className="flex h-full overflow-hidden rounded-full"
-        style={{ width: `${Math.min(100, relativeWidth)}%` }}
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={summary}
+        aria-expanded={pinned}
+        onClick={() => {
+          if (pinned) {
+            closePopover();
+          } else {
+            setPinned(true);
+            openPopover();
+          }
+        }}
+        onMouseEnter={openPopover}
+        onMouseLeave={() => {
+          if (!pinned) setPopoverPos(null);
+        }}
+        onFocus={openPopover}
+        onBlur={() => {
+          if (!pinned) setPopoverPos(null);
+        }}
+        className={`block w-full cursor-pointer py-1.5 -my-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 ${className}`}
       >
-        {segments.map((seg) => (
+        <div
+          role="img"
+          aria-label={summary}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]"
+        >
           <div
-            key={seg.key}
-            className="h-full"
+            className="flex h-full overflow-hidden rounded-full"
+            style={{ width: `${Math.min(100, relativeWidth)}%` }}
+          >
+            {segments.map((seg) => (
+              <div
+                key={seg.key}
+                className="h-full"
+                style={{
+                  width: `${seg.pct}%`,
+                  backgroundColor: seg.color,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      </button>
+
+      {popoverPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="tooltip"
+            className="pointer-events-none fixed z-50 w-48 rounded-md border border-[var(--surface-border)] bg-[var(--surface-base)] px-2.5 py-2 shadow-[var(--shadow-elevated)]"
             style={{
-              width: `${(seg.value / breakdown.total) * 100}%`,
-              backgroundColor: seg.color,
+              left: popoverPos.left,
+              top: popoverPos.top,
+              transform: popoverPos.placeBelow ? undefined : "translateY(-100%)",
             }}
-            title={`${seg.label}: ${formatUSD(seg.value)}`}
-          />
-        ))}
-      </div>
-    </div>
+          >
+            <div className="space-y-1">
+              {segments.map((seg) => (
+                <div
+                  key={seg.key}
+                  className="flex items-center justify-between gap-2 text-[11px] leading-tight"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[var(--text-secondary)]">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-[2px]"
+                      style={{ backgroundColor: seg.color }}
+                    />
+                    <span className="truncate">{seg.label}</span>
+                  </span>
+                  <span className="shrink-0 font-mono tabular-nums text-[var(--text-primary)]">
+                    {formatUSD(seg.value)}
+                    <span className="ml-1 text-[10px] text-[var(--text-muted)]">
+                      {Math.round(seg.pct)}%
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
 
@@ -195,6 +350,10 @@ export function CostEstimation({
               </span>
             </button>
           </div>
+
+          {activeTab === "models" && pricedModels.length > 0 && (
+            <CostSegmentLegend hasCacheWrites={hasCacheWrites} labels={tokenLabels} />
+          )}
         </div>
 
         {/* Tab 1: Model Cost Breakdown */}

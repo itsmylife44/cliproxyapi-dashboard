@@ -99,7 +99,7 @@ export interface ModelPrice {
   /**
    * Rates for requests started during peak hours. A request that is also
    * long-context is billed at the long-context rates only (see
-   * `calculateTieredCost`).
+   * `calculateTieredCostBreakdown`).
    */
   peak?: PeakPrice;
   /**
@@ -1054,18 +1054,6 @@ export function calculateTieredCostBreakdown(
     output: std.output + lng.output + pk.output,
     total: std.total + lng.total + pk.total,
   };
-}
-
-/**
- * Cost for a model split into disjoint standard, long-context and peak buckets.
- */
-export function calculateTieredCost(
-  standard: TokenBuckets,
-  longContext: TokenBuckets,
-  price: ModelPrice,
-  peak: TokenBuckets = EMPTY_BUCKETS
-): number {
-  return calculateTieredCostBreakdown(standard, longContext, price, peak).total;
 }
 
 export function calculateRequestCost(tokens: TokenBuckets, timestamp: Date, price: ModelPrice): number {

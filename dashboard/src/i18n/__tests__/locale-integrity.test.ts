@@ -3,6 +3,7 @@ import en from "../../../messages/en.json";
 import de from "../../../messages/de.json";
 import es from "../../../messages/es.json";
 import zhCN from "../../../messages/zh-CN.json";
+import zhTW from "../../../messages/zh-TW.json";
 import ar from "../../../messages/ar.json";
 
 function flatEntries(obj: object, prefix = ""): [string, string][] {
@@ -13,7 +14,7 @@ function flatEntries(obj: object, prefix = ""): [string, string][] {
 
 const flatKeys = (obj: object) => flatEntries(obj).map(([k]) => k).sort();
 
-const locales = { de, es, "zh-CN": zhCN, ar };
+const locales = { de, es, "zh-CN": zhCN, "zh-TW": zhTW, ar };
 
 describe.each(Object.entries(locales))("%s", (_, messages) => {
   // src/i18n has no English fallback, so a key missing in a locale renders as its raw path.

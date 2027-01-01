@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   calculateCost,
-  calculateTieredCost,
+  calculateTieredCostBreakdown,
   isLongContextPrompt,
   isPeakRequest,
   resolveModelPrice,
@@ -292,7 +292,7 @@ describe("xAI long-context tiering", () => {
     if (!price) throw new Error("grok-4.6 must be priced");
     const buckets = { inputTokens: 199_999, outputTokens: 1_000, cachedTokens: 0 };
 
-    expect(calculateTieredCost(buckets, { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, price)).toBeCloseTo(
+    expect(calculateTieredCostBreakdown(buckets, { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, price).total).toBeCloseTo(
       (199_999 / 1_000_000) * 2 + (1_000 / 1_000_000) * 6,
       10
     );
@@ -305,12 +305,12 @@ describe("xAI long-context tiering", () => {
     const empty = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 };
 
     // Below the threshold the short-context rates apply...
-    expect(calculateTieredCost(longBuckets, empty, price)).toBeCloseTo(
+    expect(calculateTieredCostBreakdown(longBuckets, empty, price).total).toBeCloseTo(
       (200_000 / 1_000_000) * 2 + (1_000 / 1_000_000) * 6,
       10
     );
     // ...and at/above it the whole request moves to the long-context rates.
-    expect(calculateTieredCost(empty, longBuckets, price)).toBeCloseTo(
+    expect(calculateTieredCostBreakdown(empty, longBuckets, price).total).toBeCloseTo(
       (200_000 / 1_000_000) * 4 + (1_000 / 1_000_000) * 12,
       10
     );
@@ -319,11 +319,11 @@ describe("xAI long-context tiering", () => {
   it("bills a 200,001-token request at the long-context rate", () => {
     const price = resolveModelPrice("grok-build-0.1");
     if (!price) throw new Error("grok-build-0.1 must be priced");
-    const cost = calculateTieredCost(
+    const cost = calculateTieredCostBreakdown(
       { inputTokens: 0, outputTokens: 0, cachedTokens: 0 },
       { inputTokens: 200_001, outputTokens: 500, cachedTokens: 0 },
       price
-    );
+    ).total;
 
     expect(cost).toBeCloseTo((200_001 / 1_000_000) * 2 + (500 / 1_000_000) * 4, 10);
   });
@@ -333,11 +333,11 @@ describe("xAI long-context tiering", () => {
     if (!price) throw new Error("grok-4.3 must be priced");
 
     // 150,000 prompt tokens (short) + 300,000 prompt tokens (long).
-    const cost = calculateTieredCost(
+    const cost = calculateTieredCostBreakdown(
       { inputTokens: 150_000, outputTokens: 1_000, cachedTokens: 0 },
       { inputTokens: 300_000, outputTokens: 2_000, cachedTokens: 0 },
       price
-    );
+    ).total;
 
     expect(cost).toBeCloseTo(
       (150_000 / 1_000_000) * 1.25 +
@@ -376,7 +376,7 @@ describe("xAI long-context tiering", () => {
       if (!price) throw new Error(`${id} must be priced`);
       const buckets = { inputTokens: 1_000, outputTokens: 100, cachedTokens: 0 };
       expect(
-        calculateTieredCost(buckets, { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, price),
+        calculateTieredCostBreakdown(buckets, { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, price).total,
         id
       ).toBeCloseTo(calculateCost(1_000, 100, price, 0), 10);
     }
@@ -475,7 +475,7 @@ describe("OpenAI long-context tiering and cache accounting", () => {
     const price = resolveModelPrice("gpt-5.6-sol");
     if (!price) throw new Error("gpt-5.6-sol must be priced");
 
-    expect(calculateTieredCost({ inputTokens: 272_000, outputTokens: 1_000, cachedTokens: 0 }, EMPTY_BUCKETS, price))
+    expect(calculateTieredCostBreakdown({ inputTokens: 272_000, outputTokens: 1_000, cachedTokens: 0 }, EMPTY_BUCKETS, price).total)
       .toBeCloseTo((272_000 / 1_000_000) * 4 + (1_000 / 1_000_000) * 20, 10);
   });
 
@@ -483,7 +483,7 @@ describe("OpenAI long-context tiering and cache accounting", () => {
     const price = resolveModelPrice("gpt-5.6-sol");
     if (!price) throw new Error("gpt-5.6-sol must be priced");
 
-    expect(calculateTieredCost(EMPTY_BUCKETS, { inputTokens: 272_001, outputTokens: 1_000, cachedTokens: 0 }, price))
+    expect(calculateTieredCostBreakdown(EMPTY_BUCKETS, { inputTokens: 272_001, outputTokens: 1_000, cachedTokens: 0 }, price).total)
       .toBeCloseTo((272_001 / 1_000_000) * 8 + (1_000 / 1_000_000) * 30, 10);
   });
 
@@ -505,11 +505,11 @@ describe("OpenAI long-context tiering and cache accounting", () => {
     if (!price) throw new Error("gpt-5.6-luna must be priced");
 
     // 300k prompt tokens (long context), 280k of them cached.
-    const cost = calculateTieredCost(
+    const cost = calculateTieredCostBreakdown(
       EMPTY_BUCKETS,
       { inputTokens: 300_000, outputTokens: 1_000, cachedTokens: 280_000 },
       price
-    );
+    ).total;
 
     expect(cost).toBeCloseTo(
       (20_000 / 1_000_000) * 0.4 + (280_000 / 1_000_000) * 0.04 + (1_000 / 1_000_000) * 1.8,
@@ -522,11 +522,11 @@ describe("OpenAI long-context tiering and cache accounting", () => {
     if (!price) throw new Error("gpt-6-astra must be priced");
 
     // 100,000 prompt tokens (short) + 400,000 prompt tokens (long).
-    const cost = calculateTieredCost(
+    const cost = calculateTieredCostBreakdown(
       { inputTokens: 100_000, outputTokens: 1_000, cachedTokens: 0 },
       { inputTokens: 400_000, outputTokens: 2_000, cachedTokens: 0 },
       price
-    );
+    ).total;
 
     expect(cost).toBeCloseTo(
       (100_000 / 1_000_000) * 10 +
@@ -606,7 +606,7 @@ describe("cache accounting semantics", () => {
     for (const price of [claude, gpt4o, oldGpt5]) {
       if (!price) throw new Error("expected a price");
       expect(isLongContextPrompt(300_000, price)).toBe(false);
-      expect(calculateTieredCost(EMPTY_BUCKETS, buckets, price)).toBeCloseTo(
+      expect(calculateTieredCostBreakdown(EMPTY_BUCKETS, buckets, price).total).toBeCloseTo(
         calculateCost(300_000, 3_000, price, 0),
         10
       );
@@ -684,8 +684,8 @@ describe("OpenCode Go models (#236)", () => {
     if (!price) throw new Error("deepseek-v4.1-flash must be priced");
     const buckets = { inputTokens: 32_109_020, outputTokens: 172_274, cachedTokens: 31_496_320 };
 
-    expect(calculateTieredCost(buckets, EMPTY_BUCKETS, price)).toBeCloseTo(0.2898, 4);
-    expect(calculateTieredCost(EMPTY_BUCKETS, EMPTY_BUCKETS, price, buckets)).toBeCloseTo(0.5795, 4);
+    expect(calculateTieredCostBreakdown(buckets, EMPTY_BUCKETS, price).total).toBeCloseTo(0.2898, 4);
+    expect(calculateTieredCostBreakdown(EMPTY_BUCKETS, EMPTY_BUCKETS, price, buckets).total).toBeCloseTo(0.5795, 4);
   });
 });
 
@@ -741,7 +741,7 @@ describe("peak-hour pricing", () => {
     const price = resolveModelPrice("glm-5.3");
     if (!price) throw new Error("glm-5.3 must be priced");
     const buckets = { inputTokens: 100_000, outputTokens: 1_000, cachedTokens: 50_000 };
-    expect(calculateTieredCost(EMPTY_BUCKETS, EMPTY_BUCKETS, price, buckets)).toBeCloseTo(
+    expect(calculateTieredCostBreakdown(EMPTY_BUCKETS, EMPTY_BUCKETS, price, buckets).total).toBeCloseTo(
       calculateCost(100_000, 1_000, price, 50_000),
       10
     );
@@ -753,7 +753,7 @@ describe("peak-hour pricing", () => {
     const offPeak = { inputTokens: 1_000_000, outputTokens: 0, cachedTokens: 0 };
     const peak = { inputTokens: 1_000_000, outputTokens: 0, cachedTokens: 0 };
     // 1M at $0.15 + 1M at $0.30.
-    expect(calculateTieredCost(offPeak, EMPTY_BUCKETS, price, peak)).toBeCloseTo(0.45, 10);
+    expect(calculateTieredCostBreakdown(offPeak, EMPTY_BUCKETS, price, peak).total).toBeCloseTo(0.45, 10);
   });
 });
 

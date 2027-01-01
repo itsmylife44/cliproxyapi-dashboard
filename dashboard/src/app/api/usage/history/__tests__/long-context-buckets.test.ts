@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { calculateTieredCost, resolveModelPrice } from "@/lib/model-pricing";
+import { calculateTieredCostBreakdown, resolveModelPrice } from "@/lib/model-pricing";
 import { GET } from "../route";
 
 interface RecordInit {
@@ -207,7 +207,7 @@ describe("GET /api/usage/history - long-context buckets", () => {
 
     // Exactly what the Cost Estimation card computes: totals minus the
     // long-context subset, then the tier-aware cost.
-    const cost = calculateTieredCost(
+    const cost = calculateTieredCostBreakdown(
       {
         inputTokens: terra.inputTokens - terra.longContextInputTokens,
         outputTokens: terra.outputTokens - terra.longContextOutputTokens,
@@ -219,7 +219,7 @@ describe("GET /api/usage/history - long-context buckets", () => {
         cachedTokens: terra.longContextCachedTokens,
       },
       price
-    );
+    ).total;
 
     // 1M fully cached tokens at the long-context cache rate ($0.40/1M),
     // not the short-context rate ($0.20/1M).

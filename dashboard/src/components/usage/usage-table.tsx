@@ -112,7 +112,9 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
                     </td>
                   </tr>
 
-                  {isExpanded && hasModels && (
+                  {isExpanded && hasModels && (() => {
+                    const hasCacheWrites = modelCosts.some((entry) => entry.cacheWriteTokens > 0);
+                    return (
                     <tr>
                       <td colSpan={isAdmin ? 8 : 7} className="p-0 bg-[var(--surface-base)]">
                         <div className="p-3 pl-8">
@@ -123,7 +125,9 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("requests")}</th>
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("input")}</th>
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("cached")}</th>
-                                <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("cacheWrite")}</th>
+                                {hasCacheWrites && (
+                                  <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("cacheWrite")}</th>
+                                )}
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("output")}</th>
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("total")}</th>
                                 <th className="p-2 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t("estCostHeader")}</th>
@@ -136,7 +140,9 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
                                   <td className="p-2 text-right text-[var(--text-muted)]">{entry.requests.toLocaleString()}</td>
                                   <td className="p-2 text-right text-[var(--text-muted)]">{entry.inputTokens.toLocaleString()}</td>
                                   <td className="p-2 text-right text-[var(--text-muted)]">{entry.cachedTokens.toLocaleString()}</td>
-                                  <td className="p-2 text-right text-[var(--text-muted)]">{entry.cacheWriteTokens.toLocaleString()}</td>
+                                  {hasCacheWrites && (
+                                    <td className="p-2 text-right text-[var(--text-muted)]">{entry.cacheWriteTokens.toLocaleString()}</td>
+                                  )}
                                   <td className="p-2 text-right text-[var(--text-muted)]">{entry.outputTokens.toLocaleString()}</td>
                                   <td className="p-2 text-right text-[var(--text-muted)]">{entry.totalTokens.toLocaleString()}</td>
                                   <td className="p-2 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
@@ -149,7 +155,8 @@ export function UsageTable({ keys, isAdmin, livePricing }: UsageTableProps) {
                         </div>
                       </td>
                     </tr>
-                  )}
+                    );
+                  })()}
                 </React.Fragment>
               );
             })}

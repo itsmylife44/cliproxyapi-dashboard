@@ -25,6 +25,27 @@ const PRICING: Record<string, ModelPrice> = {
     outputPer1M: 8,
     provider: "TestOther",
   },
+  "test-tiered": {
+    displayName: "Test Tiered",
+    inputPer1M: 2,
+    outputPer1M: 10,
+    cacheReadPer1M: 0.2,
+    cacheAccounting: "included",
+    longContext: {
+      thresholdTokens: 200_000,
+      inputPer1M: 4,
+      cacheReadPer1M: 0.5,
+      outputPer1M: 20,
+    },
+    peak: {
+      weekdaysUtc: [1, 2, 3, 4, 5],
+      hoursUtc: [[1, 4]],
+      inputPer1M: 3,
+      cacheReadPer1M: 0.3,
+      outputPer1M: 15,
+    },
+    provider: "TestTiered",
+  },
 };
 
 function totals(partial: Partial<UsageModelTotals>): UsageModelTotals {
@@ -129,6 +150,47 @@ describe("buildCostBreakdown", () => {
     expect(row.cacheWriteTokens).toBe(1_500_000);
     // 1M*3 (input) + 1M*(3*1.25) (5m write) + 0.5M*(3*2) (1h write) = 3 + 3.75 + 3 = 9.75
     expect(row.estimatedCost).toBeCloseTo(9.75, 10);
+    expect(row.costBreakdown.input).toBeCloseTo(3, 10);
+    expect(row.costBreakdown.cached).toBeCloseTo(0, 10);
+    expect(row.costBreakdown.cacheWrite).toBeCloseTo(6.75, 10);
+    expect(row.costBreakdown.output).toBeCloseTo(0, 10);
+    expect(row.costBreakdown.total).toBeCloseTo(row.estimatedCost, 10);
+  });
+
+  it("attributes distinct input, cached, cacheWrite, and output costs across standard, long-context, and peak tiers", () => {
+    // Total tokens include standard + longContext + peak subsets (as returned by /api/usage/history).
+    // Standard:     input=2M (cached=1M => uncached=1M), output=0.5M, cacheWrite=0.4M (1h=0.1M)
+    // Long-context: input=3M (cached=2M => uncached=1M), output=0.4M
+    // Peak:         input=1.5M (cached=0.5M => uncached=1M), output=0.2M
+    const keys = {
+      a: key({
+        "test-tiered": totals({
+          inputTokens: 6_500_000,
+          cachedTokens: 3_500_000,
+          outputTokens: 1_100_000,
+          cacheWriteTokens: 400_000,
+          cacheWrite1hTokens: 100_000,
+          longContextInputTokens: 3_000_000,
+          longContextCachedTokens: 2_000_000,
+          longContextOutputTokens: 400_000,
+          peakInputTokens: 1_500_000,
+          peakCachedTokens: 500_000,
+          peakOutputTokens: 200_000,
+        }),
+      }),
+    };
+    const row = onlyRow(buildCostBreakdown(keys, PRICING));
+
+    // input:      1M*2 (std) + 1M*4 (long) + 1M*3 (peak) = 9.0
+    // cached:     1M*0.2 (std) + 2M*0.5 (long) + 0.5M*0.3 (peak) = 1.35
+    // cacheWrite: 0.3M*(2*1.25) + 0.1M*(2*2) = 0.75 + 0.4 = 1.15
+    // output:     0.5M*10 (std) + 0.4M*20 (long) + 0.2M*15 (peak) = 16.0
+    expect(row.costBreakdown.input).toBeCloseTo(9.0, 10);
+    expect(row.costBreakdown.cached).toBeCloseTo(1.35, 10);
+    expect(row.costBreakdown.cacheWrite).toBeCloseTo(1.15, 10);
+    expect(row.costBreakdown.output).toBeCloseTo(16.0, 10);
+    expect(row.costBreakdown.total).toBeCloseTo(27.5, 10);
+    expect(row.estimatedCost).toBeCloseTo(row.costBreakdown.total, 10);
   });
 
   it("shows raw input and cached totals for unpriced models", () => {

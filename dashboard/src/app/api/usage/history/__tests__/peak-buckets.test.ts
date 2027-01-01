@@ -45,7 +45,7 @@ vi.mock("@/lib/model-pricing", async (importOriginal) => {
   };
 });
 
-import { calculateTieredCost, resolveModelPrice } from "@/lib/model-pricing";
+import { calculateTieredCostBreakdown, resolveModelPrice } from "@/lib/model-pricing";
 import { GET } from "../route";
 
 interface RecordInit {
@@ -100,7 +100,7 @@ async function fetchModels(records: RecordInit[]) {
 function estimate(model: string, data: ModelBuckets): number {
   const price = resolveModelPrice(model);
   if (!price) throw new Error(`${model} must be priced`);
-  return calculateTieredCost(
+  return calculateTieredCostBreakdown(
     {
       inputTokens: data.inputTokens - data.longContextInputTokens - data.peakInputTokens,
       outputTokens: data.outputTokens - data.longContextOutputTokens - data.peakOutputTokens,
@@ -117,7 +117,7 @@ function estimate(model: string, data: ModelBuckets): number {
       outputTokens: data.peakOutputTokens,
       cachedTokens: data.peakCachedTokens,
     }
-  );
+  ).total;
 }
 
 // 2026-09-14 is a Monday, 2026-09-19 a Saturday.

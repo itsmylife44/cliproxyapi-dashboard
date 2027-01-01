@@ -1,4 +1,11 @@
-import { resolveModelPrice, calculateTieredCost, splitCachedInput, type ModelPrice } from "@/lib/model-pricing";
+import {
+  resolveModelPrice,
+  calculateTieredCostBreakdown,
+  EMPTY_COST_BREAKDOWN,
+  splitCachedInput,
+  type CostBreakdown,
+  type ModelPrice,
+} from "@/lib/model-pricing";
 
 /* ── Types ────────────────────────────────────────────────── */
 
@@ -51,6 +58,7 @@ export interface ModelCostEntry {
   totalTokens: number;
   requests: number;
   estimatedCost: number;
+  costBreakdown: CostBreakdown;
   inputPer1M: number;
   outputPer1M: number;
   /** Standard cache-read rate, when the resolved price defines one. */
@@ -252,8 +260,8 @@ export function buildCostBreakdown(
       const price = resolveModelPrice(model, customPricing, livePricing);
       // The long-context and peak subsets were bucketed per request
       // server-side (disjoint); the remainder is the standard tier.
-      const estimatedCost = price
-        ? calculateTieredCost(
+      const costBreakdown = price
+        ? calculateTieredCostBreakdown(
             {
               inputTokens: data.inputTokens - data.longContextInputTokens - data.peakInputTokens,
               outputTokens: data.outputTokens - data.longContextOutputTokens - data.peakOutputTokens,
@@ -277,7 +285,8 @@ export function buildCostBreakdown(
               cacheWrite1hTokens: data.peakCacheWrite1hTokens,
             }
           )
-        : 0;
+        : EMPTY_COST_BREAKDOWN;
+      const estimatedCost = costBreakdown.total;
       // Priced rows show exactly what `calculateCost` bills; unpriced rows have
       // no known accounting mode, so they show raw totals.
       const shown = price
@@ -294,6 +303,7 @@ export function buildCostBreakdown(
         totalTokens: data.totalTokens,
         requests: data.requests,
         estimatedCost,
+        costBreakdown,
         inputPer1M: price?.inputPer1M ?? 0,
         outputPer1M: price?.outputPer1M ?? 0,
         cacheReadPer1M: price?.cacheReadPer1M,
